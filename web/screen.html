@@ -37,12 +37,27 @@
   #lights i:nth-child(1) { background: radial-gradient(closest-side, #ffb45447, #ffb45420 45%, #ffb45400); animation-name: amber, swell; }
   #lights i:nth-child(2) { background: radial-gradient(closest-side, #c0509a5c, #c0509a29 45%, #c0509a00); animation-name: plum, swell; animation-duration: 29s, 1.2s; animation-delay: 0s, -.8s; }
   #lights i:nth-child(3) { background: radial-gradient(closest-side, #5f55d666, #5f55d62e 45%, #5f55d600); animation-name: violet, swell; animation-duration: 35s, 1.2s; animation-delay: 0s, -1.6s; }
+  /* The same lights in glaring colours, faded in the more the faster the song is. */
+  #lights i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: var(--glare, 0); transition: opacity 3s; }
+  #lights i:nth-child(1)::after { background: radial-gradient(closest-side, #ff4d0080, #ff4d0045 45%, #ff6a0000); }
+  #lights i:nth-child(2)::after { background: radial-gradient(closest-side, #ff1f8fa6, #ff1f8f59 45%, #ff1f8f00); }
+  #lights i:nth-child(3)::after { background: radial-gradient(closest-side, #2b5cffb3, #2b5cff66 45%, #2b5cff00); }
+  /* Beams from the ceiling as in a disco, only for fast songs and hard genres. They swing but never flash. */
+  #lights b { position: absolute; top: -12vmax; left: var(--at); width: 150vmax; height: 150vmax; margin-left: -75vmax; transform-origin: 50% 0; opacity: var(--beams, 0); transition: opacity 3s; will-change: transform;
+    background: conic-gradient(from 173deg at 50% 0, #0000, var(--color) 7deg, #0000 14deg); mask-image: linear-gradient(#000, #0000 65%); -webkit-mask-image: linear-gradient(#000, #0000 65%); animation: swing 9s ease-in-out infinite alternate; }
+  #lights b:nth-of-type(1) { --at: 15%; --color: #ff2f9e; }
+  #lights b:nth-of-type(2) { --at: 40%; --color: #22d3ff; animation-duration: 7s; animation-delay: -3s; }
+  #lights b:nth-of-type(3) { --at: 62%; --color: #2fe08a; animation-duration: 8s; animation-delay: -5s; }
+  #lights b:nth-of-type(4) { --at: 88%; --color: #8a5cff; animation-duration: 10s; animation-delay: -7s; }
+  @keyframes swing { from { transform: rotate(-42deg); } to { transform: rotate(42deg); } }
+  main { text-shadow: 0 0 .12em #131114, 0 0 .3em #131114cc, 0 0 .8em #131114b3; } /* keeps the text readable on any light */
+  .label, .dim { color: color-mix(in srgb, var(--text) calc(var(--glare, 0) * 100%), var(--dim)); }
   @keyframes amber { 0%, 100% { transform: translate(-45vw, -40vh); } 25% { transform: translate(5vw, -20vh) scale(1.2); } 50% { transform: translate(40vw, -45vh); } 75% { transform: translate(0, 15vh) scale(.85); } }
   @keyframes plum { 0%, 100% { transform: translate(42vw, 5vh); } 25% { transform: translate(10vw, 45vh) scale(.85); } 50% { transform: translate(-40vw, 15vh) scale(1.2); } 75% { transform: translate(0, -25vh); } }
   @keyframes violet { 0%, 100% { transform: translate(-15vw, 50vh) scale(1.1); } 25% { transform: translate(-45vw, 0) scale(.9); } 50% { transform: translate(5vw, 0); } 75% { transform: translate(45vw, 45vh) scale(1.2); } }
   @keyframes swell { from { opacity: 1; } to { opacity: var(--low, .8); } }
 </style>
-<div id="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="lights" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b></div>
 <main>
   <div><p id="kicker" class="label"></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
   <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><div id="progress"><div></div></div></div></div>
@@ -59,18 +74,25 @@ import { prepare, start } from '/web/player.js';
 
 const alertText = text => { $('alert').textContent = text; $('alert').hidden = !text; };
 
-/* The faster the song, the livelier the lights: at 150 BPM they wander five times as fast as at 80 and swell more. */
+/* How hard a genre is, on top of its tempo: such a song counts as this many BPM faster. Calm genres never glare. */
+const HARD = { techno: 35, metal: 35, dnb: 30, edm: 30, punk: 30, eurodance: 25, ballermann: 20, rock: 20, house: 15, hiphop: 15, disco: 15 };
+const CALM = ['dinner', 'easy', 'classic', 'ballad', 'ballroom'];
+
+/* The faster the song and the harder its genre, the livelier and more glaring the lights. */
 let pace = 1;
-function liven(bpm) {
-  const beat = Math.min(Math.max(bpm || 100, 70), 160);
-  pace += (2 ** ((beat - 100) / 30) - pace) / 4; // bit by bit, so that a new song causes no jolt
-  for (const a of $('lights').getAnimations({ subtree: true })) a.updatePlaybackRate(a.animationName === 'swell' ? beat / 100 : pace);
-  $('lights').style.setProperty('--low', (.95 - .5 * (beat - 70) / 90).toFixed(2));
+function liven(bpm, genre) {
+  const force = CALM.includes(genre) ? 80 : Math.min(Math.max((bpm || 100) + (HARD[genre] || 0), 70), 170);
+  pace += (2 ** ((force - 100) / 35) - pace) / 4; // bit by bit, so that a new song causes no jolt
+  for (const a of $('lights').getAnimations({ subtree: true })) if (a.animationName) a.updatePlaybackRate(a.animationName === 'swell' ? Math.min(Math.max(bpm || 100, 70), 160) / 100 : pace);
+  const part = (from, to) => Math.min(Math.max((force - from) / (to - from), 0), 1).toFixed(2), root = document.documentElement.style;
+  root.setProperty('--low', (.95 - .5 * part(70, 160)).toFixed(2));
+  root.setProperty('--glare', part(90, 155));
+  root.setProperty('--beams', (.6 * part(115, 165)).toFixed(2));
 }
 
 poll(async () => {
   const s = await getState(), c = s.current;
-  liven(s.paused ? 70 : c?.bpm);
+  liven(s.paused ? 70 : c?.bpm, s.paused ? '' : c?.genre);
   const genre = c ? GENRES[c.genre] : say('Starting soon');
   $('kicker').textContent = [s.paused ? say('Paused') : c ? say('Now') : s.occasion || 'AI Party Player', c && s.phase].filter(Boolean).join(' · ');
   const decade = c ? c.decade || s.decade : '';
