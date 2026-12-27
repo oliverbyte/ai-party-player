@@ -1486,6 +1486,17 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((p.current["uri"], p.current["by"]), ("apple:1", ""))
         self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).guests, {})
 
+    async def test_big_screen_names_who_wished_for_the_song(self):
+        p = self.party
+        await self.online()
+        name = p.guests["lea"]["name"]
+        await p.wish(song(1, "rock"), "lea")
+        await p.tick()
+        self.assertEqual(p.state()["current"]["wisher"], name)
+        for track, wisher in ((song(2, "rock") | {"by": "DJ", "guest": None}, ""), (song(3, "rock", votes=0), ""), (song(4, "rock") | {"guest": None, "by": "", "wisher": name}, name)):
+            await p._start(track | {"pos": 1})
+            self.assertEqual(p.state()["current"]["wisher"], wisher)
+
     async def test_active_guests(self):
         p = self.party
         for guest in ("lea", "tom", "kim"):

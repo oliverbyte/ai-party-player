@@ -787,7 +787,7 @@ class Party:
             self.spare = [t for t in self.spare if title_key(t["name"]) != title]
             self.wishes.append({n: v for n, v in track.items() if n not in ("why", "place", "pos", "of", "hint")} | {
                 "guest": None, "by": "", "votes": [KIND + k["id"]], "downs": [], "at": k["at"],
-                "kind": k["id"], "asked": T("{name} wishes for {kind}", name=k["by"], kind=self._kind_name(k)),
+                "kind": k["id"], "wisher": k["by"], "asked": T("{name} wishes for {kind}", name=k["by"], kind=self._kind_name(k)),
             })  # fmt: skip
             self.save()
 
@@ -2000,6 +2000,9 @@ class Party:
                 if facts:
                     waiting[-1]["facts"] = self.facts(t | {"why": [why], "place": [], "pos": None})
         current = show(self.current) | {"era": running or self._decade_name(self.current)} if self.current else None
+        if current:
+            # Which guest wished for it, also with a general wish. The host is not one.
+            current["wisher"] = self.current.get("by") if self.current.get("guest") else self.current.get("wisher") or ""
         if current:  # in short for the guests: why this song, why this genre
             opening = self.current.get("opening") or ""
             current["reasons"] = [w for w in self.current.get("why") or [] if w != opening]
