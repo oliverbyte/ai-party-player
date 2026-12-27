@@ -43,8 +43,8 @@
   #lights { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
   /* There are two sets of lights. The one for the next song gets its colours while it cannot be seen, then one fades into the other.
      Changing colours in sight would paint everything anew for each picture, and that flickers. */
-  #lights div { position: absolute; inset: 0; opacity: 0; visibility: hidden; will-change: opacity; transition: opacity 4s linear, visibility 0s 4s; }
-  #lights div.ready { visibility: visible; transition: opacity 4s linear; }
+  #lights div { position: absolute; inset: 0; opacity: 0; visibility: hidden; will-change: opacity; transition: opacity 4s linear; }
+  #lights div.ready { visibility: visible; }
   #lights div.on { opacity: 1; }
   #lights div:not(.ready) * { animation-play-state: paused !important; }
   #lights i { position: absolute; left: 50%; top: 50%; width: 70vmax; height: 70vmax; margin: -35vmax; border-radius: 50%; will-change: transform, opacity; animation: 24s linear infinite, swell 1.2s ease-in-out infinite alternate; }
@@ -58,7 +58,7 @@
   #lights i:nth-child(3)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare3) 70%, transparent), color-mix(in srgb, var(--glare3) 40%, transparent) 45%, transparent); }
   /* Beams as in a disco, brighter for fast songs and hard genres. They swing but never flash. The script places them. */
   #lights b { position: absolute; top: var(--top, -12vmax); left: var(--at); width: 150vmax; height: 150vmax; margin-left: -75vmax; transform-origin: 50% 0; opacity: var(--beams, 0); transition: opacity 3s; will-change: transform;
-    background: conic-gradient(from 173deg at 50% 0, #0000, var(--color) 7deg, #0000 14deg); mask-image: linear-gradient(#000, #0000 65%); -webkit-mask-image: linear-gradient(#000, #0000 65%); animation: swing var(--time, 9s) ease-in-out var(--wait, 0s) infinite alternate; }
+    background: conic-gradient(from 173deg at 50% 0, #0000, var(--color) 7deg, #0000 14deg); mask-image: linear-gradient(#000, #0000 65%); -webkit-mask-image: linear-gradient(#000, #0000 65%); animation: swing var(--time, 9s) cubic-bezier(.45, .2, .55, .8) var(--wait, 0s) infinite alternate; }
   #lights b:nth-of-type(1) { --color: var(--glare1); }
   #lights b:nth-of-type(2) { --color: var(--glare2); }
   #lights b:nth-of-type(3) { --color: var(--glare3); }
@@ -155,8 +155,9 @@ function place(set, { beams, floor, glide = 0 }) {
 
 /* A song always looks the same, but never like the one before. It has either beams or a pattern, never both. */
 const sets = [...$('lights').children];
-let dressed, colours = -1, beams = -1, pattern = -1, fading;
+let dressed, colours = -1, beams = -1, pattern = -1, fading = false;
 function dress(uri, bpm, genre) {
+  if (fading) return; // both sets are in sight, a song skipped at once has to wait for its lights
   if (dressed !== undefined && (!uri || uri === dressed)) return liven(sets[0], bpm, genre);
   const sum = [...uri || ''].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt()) >>> 0, 7), number = Math.imul(sum ^ sum >>> 15, 0x9e3779b1) >>> 0;
   const other = (n, all, before) => n % all === before ? (n + 1) % all : n % all, set = sets[1], patterns = [...set.querySelectorAll('s')];
@@ -171,11 +172,15 @@ function dress(uri, bpm, genre) {
   $('lights').dataset.look = shining ? BEAMS[beams].name : patterns[pattern].className;
   set.classList.add('ready');
   liven(set, bpm, genre);
-  clearTimeout(fading);
-  fading = setTimeout(() => { // it is painted by now
+  fading = true;
+  setTimeout(() => { // it is painted by now
     set.classList.add('on');
-    sets[1].classList.remove('on', 'ready');
+    sets[1].classList.remove('on');
   }, 700);
+  setTimeout(() => { // only now nobody sees the old lights any more, until then they have to keep moving
+    sets[1].classList.remove('ready');
+    fading = false;
+  }, 4900);
 }
 
 /* The next cover appears once it is loaded, so there is no gap. */
