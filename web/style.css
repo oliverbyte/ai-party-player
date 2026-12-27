@@ -30,7 +30,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .song .text { flex: 1; min-width: 0; }
 .song .text b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .block { margin: 18px 0 2px; font-weight: 600; color: var(--accent); }
-.block > span:has(button) { flex: none; font-weight: 400; }
+.block > span:has(button) { flex: none; font-weight: 400; color: var(--text); }
 .genre { color: var(--accent); }
 .era { color: var(--text); white-space: nowrap; }
 .block .why, .block .reasons { font-weight: 400; }
