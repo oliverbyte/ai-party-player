@@ -23,7 +23,7 @@
     <p class="dim">Applies from the next song on, with “Next” at once. A genre lasts for one block, then it is “Automatic” again. “International” means neither German nor English. Decade and language do not apply to wishes of the guests.</p>
     <p class="line"><input type="checkbox" id="autodj"><label for="autodj">The Auto-DJ fills gaps and chooses genres when there are no wishes</label></p>
     <label>Volume<input type="range" id="volume" min="0" max="100"></label>
-    <section id="running" hidden><h2 id="block-title"></h2><ul id="playing"></ul><p class="dim" id="block-note"></p><ul id="block"></ul></section>
+    <section id="running" hidden><h2 id="block-title"></h2><div id="block-why"></div><ul id="playing"></ul><p class="dim" id="block-note"></p><ul id="block"></ul></section>
     <h2>After that</h2><p class="dim" id="then-note" hidden>Here too you can drag songs by the handle, each within its block.</p>
     <ul id="upcoming"></ul>
     <h2 id="later" hidden>Still waiting</h2>
@@ -92,13 +92,15 @@ const act = (path, body, done) => run(async () => { const r = await api(path, bo
 let state = {};
 
 const facts = list => list.flatMap(f => [el('dt', { textContent: f.label }), el('dd', { textContent: f.text })]);
-const unfolded = new Set(); // songs whose reasons are open
+const unfolded = new Set(); // songs and blocks whose reasons are open
+const reasons = (key, title, list) => el('details', { className: 'reasons', open: unfolded.has(key), ontoggle: e => unfolded[e.target.open ? 'add' : 'delete'](key) },
+  el('summary', { textContent: title }), el('dl', { className: 'facts' }, ...facts(list || [])));
+const whyGenre = t => reasons('genre ' + t.uri, say('Why this genre?'), t.genre_facts);
 
 function planned(t, running = false) {
   const line = [running && say('Now playing'), t.artists, t.decade, t.starts && say('approx. {time}', { time: clock(t.starts) }), bpm(t), t.wished && `▲ ${t.votes}`, t.downs > 0 && `▼ ${t.downs}`].filter(Boolean).join(' · ');
   const row = song({ ...t, artists: line, why: [] }, !running && el('button', { textContent: '✕', title: say('Remove'), ariaLabel: say('Remove {song}', { song: t.name }), onclick: () => act('/api/host/remove', { uri: t.uri }) }));
-  row.querySelector('.text').append(el('details', { className: 'reasons', open: unfolded.has(t.uri), ontoggle: e => unfolded[e.target.open ? 'add' : 'delete'](t.uri) },
-    el('summary', { textContent: say('Why?') }), el('dl', { className: 'facts' }, ...facts(t.facts || []))));
+  row.querySelector('.text').append(reasons(t.uri, say('Why?'), t.facts));
   if (running) row.prepend(el('span', { className: 'grip now', textContent: '▶', ariaHidden: 'true' }));
   return row;
 }
@@ -166,8 +168,8 @@ function movable(t, alone) {
   return li;
 }
 
-/* Each later block gets buttons to start it at once and to leave it out. */
-function withJump(rows) {
+/* Each later block gets buttons to start it at once and to leave it out, and the reasons for its genre. */
+function withJump(rows, tracks) {
   rows.forEach((li, i) => {
     if (!li.classList.contains('block') || !rows[i + 1]) return;
     const genre = li.textContent, uri = rows[i + 1].dataset.uri;
@@ -175,6 +177,8 @@ function withJump(rows) {
     li.append(el('span', {},
       el('button', { textContent: say('Play now'), ariaLabel: say('Play {genre} now and skip the songs before it', { genre }), onclick: press('/api/host/jump', () => say('{genre} is playing now.', { genre })) }), ' ',
       el('button', { textContent: '✕', title: say('Skip genre'), ariaLabel: say('Skip {genre} completely', { genre }), onclick: press('/api/host/skip-block', () => say('{genre} is skipped and pauses for the next blocks. Wishes for it wait.', { genre })) })));
+    const first = tracks.find(t => t.uri === uri);
+    if (first?.genre_facts) li.append(whyGenre(first));
   });
   return rows;
 }
@@ -192,11 +196,12 @@ async function refresh() {
   const alone = (t, i, all) => (i === 0 || t.pos === 1) && (i === all.length - 1 || all[i + 1].pos === 1);
   $('running').hidden = !s.current;
   if (s.current) $('block-title').textContent = say('Current block: {genre}', { genre: GENRES[s.current.genre] });
+  update($('block-why'), s.current && [s.current.uri, s.current.genre_facts], () => s.current ? [whyGenre(s.current)] : []);
   $('block-note').textContent = block.length > 1 ? say('Drag the handle to change the order.') : block.length ? '' : s.searching ? say('The Auto-DJ is still looking for songs …') : say('The running song is the last one in this block.');
   update($('playing'), s.current, () => s.current ? [planned(s.current, true)] : []);
   update($('block'), block, () => block.map((t, i) => movable(t, alone(t, i, block))));
   $('then-note').hidden = !then.some((t, i) => !alone(t, i, then));
-  update($('upcoming'), then, () => then.length ? withJump(blocks(then, t => movable(t, alone(t, then.indexOf(t), then)))) : [el('li', { className: 'dim', textContent: say('Nothing planned yet') })]);
+  update($('upcoming'), then, () => then.length ? withJump(blocks(then, t => movable(t, alone(t, then.indexOf(t), then))), then) : [el('li', { className: 'dim', textContent: say('Nothing planned yet') })]);
   $('later').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(t => planned(t)));
   update($('now'), s.current, () => [s.current ? song({ ...s.current, why: [] }) : el('span', { className: 'dim', textContent: say('Nothing is playing') })]);

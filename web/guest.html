@@ -51,12 +51,14 @@ const wish = t => song(t, el('button', { className: 'main', textContent: say('Wi
   }).finally(() => e.target.disabled = false);
 } }));
 
+/* Why the genre of a block is on. */
+const whyGenre = t => t.genre_why ? el('p', { className: 'why' }, el('b', { textContent: say('Why {genre}?', { genre: GENRES[t.genre] }) }), ' ' + t.genre_why) : null;
+
 function planned(t) {
   const label = t.starts ? say('approx. {time}', { time: clock(t.starts) }) : '';
-  const line = { ...t, why: t.why.slice(0, 1), artists: [t.artists, label].filter(Boolean).join(' · ') };
+  const line = { ...t, why: t.song_why || t.why.slice(0, 1), artists: [t.artists, label].filter(Boolean).join(' · ') };
   const tally = say(t.downs ? '{n} for it, {downs} against' : '{n} for it', { n: t.votes, downs: t.downs });
-  // The first reason of a block is why its genre plays, further on it is only that the guest wished for the song.
-  if (t.mine) return song({ ...line, why: [...(t.pos > 1 ? [] : line.why), say('Your wish, {votes}', { votes: tally })] }, el('button', { textContent: say('Withdraw'), onclick: () => act('/api/withdraw', t) }));
+  if (t.mine) return song({ ...line, why: [say('Your wish, {votes}', { votes: tally })] }, el('button', { textContent: say('Withdraw'), onclick: () => act('/api/withdraw', t) }));
   const button = (sign, n, mine, way, text) => el('button', { textContent: `${sign} ${n}`, ariaPressed: String(mine), title: mine ? say('Take back my vote') : text,
     ariaLabel: say('{action}: {song}, so far {n}', { action: text, song: t.name, n }), onclick: () => act('/api/vote', t, null, { vote: mine ? 0 : way }) });
   return song(line, el('div', { className: 'votes' }, button('▲', t.votes, t.voted, 1, say('Vote for')), button('▼', t.downs, t.down, -1, say('Vote against'))));
@@ -88,14 +90,18 @@ async function refresh() {
   $('occasion').textContent = s.occasion;
   $('running').hidden = !s.current;
   $('running-title').textContent = s.paused ? say('Paused right now') : say('Now playing');
-  update($('playing'), s.current, () => s.current ? [song({ ...s.current, why: s.current.reasons,
-    artists: [s.current.artists, GENRES[s.current.genre], s.current.decade].filter(Boolean).join(' · ') })] : []);
+  update($('playing'), s.current, () => {
+    if (!s.current) return [];
+    const row = song({ ...s.current, why: s.current.reasons, artists: [s.current.artists, GENRES[s.current.genre], s.current.decade].filter(Boolean).join(' · ') });
+    row.querySelector('.text').append(whyGenre(s.current) || '');
+    return [row];
+  });
   update($('general'), s.kinds, () => s.kinds.map(k => el('li', { className: k.done ? 'song met' : 'song' },
     el('div', { className: 'text' }, el('b', { textContent: `${k.done ? '✓ ' : ''}${k.name}` }), el('span', { className: 'dim', textContent: k.status })),
     el('button', { textContent: k.done ? 'OK' : say('Withdraw'), ariaLabel: say(k.done ? 'Hide {wish}' : 'Withdraw {wish}', { wish: k.name }), onclick: () => run(async () => { await api('/api/withdraw/kind', { id: k.id }); await refresh(); }) }))));
   // Start times move by the second, the minute is all that is shown.
   const list = s.upcoming.map(t => ({ ...t, starts: Math.round(t.starts / 60) * 60 }));
-  update($('upcoming'), list, () => list.length ? blocks(list, planned) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);
+  update($('upcoming'), list, () => list.length ? blocks(list, planned, whyGenre) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);
   $('later').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(planned));
   update($('now'), s.current, () => [s.current ? song({ ...s.current, why: [] }) : el('span', { className: 'dim', textContent: say('Starting soon') })]);

@@ -1091,10 +1091,11 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p.wish(song(n, "rock", bpm=100 + n))
         await p.tick()
         for _ in range(2):  # the reason for the genre stays for the whole block
-            reasons = p.state("lea")["current"]["reasons"]
-            self.assertEqual(len(reasons), 2)
-            self.assertTrue(reasons[0].startswith("Wunsch von"), reasons)
-            self.assertIn("Rock ist dran", reasons[1])
+            now = p.state("lea", facts=True)["current"]
+            self.assertEqual(len(now["reasons"]), 1)
+            self.assertTrue(now["reasons"][0].startswith("Wunsch von"), now)
+            self.assertIn("Rock ist dran", now["genre_why"])
+            self.assertIn("Rock ist dran", now["genre_facts"][0]["text"])
             await p.report({"type": "ended", "serial": p.serial})
 
     async def test_guest_without_a_song_in_mind(self):
@@ -1191,11 +1192,14 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.ideas = [song(i, "rock", 100 + i, 0) for i in (2, 3)]
         p.wishes = [song(i, "latin", 90 + i, 3) for i in (11, 12, 13, 14)] + [song(i, "disco", 90 + i, 2) for i in (21, 22, 23, 24)]
         self.assertEqual([t["genre"] for t in p.plan()[0] if t["pos"] == 1], ["latin", "disco"])
+        later = p.state("lea")["upcoming"]
+        self.assertEqual([t["pos"] for t in later if t.get("genre_why")], [1, 1])  # once per block
+        self.assertFalse(any(t["genre_why"] in t["song_why"] for t in later if t["pos"] == 1))
         with self.assertRaises(UserError):
             await p.jump("apple:99")
         await p.jump("apple:22")  # any song of the block will do
         self.assertEqual((p.current["uri"], p.count, ids(p.rest_of_block())), ("apple:21", 1, [22, 23, 24]))
-        self.assertIn("direkt zu Disco gesprungen", p.state()["current"]["reasons"][-1])
+        self.assertIn("direkt zu Disco gesprungen", p.state()["current"]["genre_why"])
         self.assertEqual({t["uri"] for t in p.wishes if t["genre"] == "latin"}, {f"apple:{i}" for i in (11, 12, 13, 14)})
         serial = p.serial
         await p.jump("apple:21")  # pressed twice
@@ -1473,7 +1477,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p.tick()
             state = p.state(facts=True)
         facts = {f["label"]: f["text"] for f in state["current"]["facts"]}
-        self.assertEqual(list(facts), ["Auswahl", "Phase", "Genre", "Jahrzehnt", "Sprache", "Jahrgänge", "Stimmung", "Beliebtheit", "Original", "Version", "Reihenfolge"])
+        self.assertEqual(list(facts), ["Auswahl", "Genre", "Phase", "Jahrzehnt", "Sprache", "Jahrgänge", "Stimmung", "Beliebtheit", "Original", "Version", "Reihenfolge"])
         self.assertEqual(facts["Phase"], "Rock passt zu „Party 100 %“")
         self.assertIn("Alle springen", facts["Genre"])
         self.assertIn("2 Gäste tanzen garantiert dazu", facts["Genre"])

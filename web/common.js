@@ -56,13 +56,15 @@ export function song(t, ...actions) {
     ...(t.why || []).map(w => el('p', { className: 'why', textContent: w }))), ...actions.filter(Boolean));
 }
 
-/* The planned songs under a heading per genre block, each made by show(track). */
-export function blocks(tracks, show) {
+/* The planned songs under a heading per genre block, each made by show(track). note(track) adds to the heading. */
+export function blocks(tracks, show, note = () => null) {
   const out = [];
   let genre = null;
   tracks.forEach((t, i) => {
     if (i === 0 || t.genre !== genre || t.pos === 1) {
       out.push(el('li', { className: 'block', textContent: t.pos > 1 ? say('{genre} (goes on)', { genre: GENRES[t.genre] }) : GENRES[t.genre] }));
+      const more = note(t);
+      if (more) out.at(-1).append(more);
     }
     genre = t.genre;
     out.push(show(t));

@@ -1739,10 +1739,41 @@ class Party:
 
     # --- what the pages show
 
+    def genre_facts(self, genre: str, opening: dict | str = "", after: str | None = None) -> list[dict]:
+        """Every reason for the genre of a block, by topic."""
+        rules, name = self.rules, T(GENRE_NAMES[genre])
+        phase, fans = T(PHASES[rules.phase][0]), self.dancers()[genre]
+        why = [w for w in (opening, fans and N(fans, "{n} guest surely dances to it", "{n} guests surely dance to it")) if w]
+        if not rules.phase:
+            suits = T("Automatic, the Auto-DJ judges the mood itself")
+        else:
+            suits = T("{genre} suits “{phase}”" if rules.suits_phase(genre) else "{genre} does not really belong to “{phase}”", genre=name, phase=phase)
+        out = [{"label": T("Genre"), "text": sentences(*(why if opening else [name, *why]))}, {"label": T("Phase"), "text": suits}]
+        if after and after != genre and after in GENRE_NAMES:
+            crowd = [g for g in self.guests.values() if after in g.get("genres", [])]
+            both, before = sum(genre in g["genres"] for g in crowd), T(GENRE_NAMES[after])
+            good = rules.suits_crowd(after, genre, native=True)
+            out.append({"label": T("Audience"), "text": sentences(
+                T("{genre} suits those who danced to {before}" if good else "{genre} is not ideal for those who danced to {before}", genre=name, before=before),
+                crowd and T("{n} of {all} guests who dance to {before} also like {genre}", n=both, all=len(crowd), before=before, genre=name),
+            )})  # fmt: skip
+        return out
+
+    def _why_genre(self, genre: str, opening: dict | str) -> dict | str:
+        """In short for the guests: why this genre is on."""
+        fans = self.dancers()[genre]
+        parts = [
+            opening,
+            fans and N(fans, "{n} guest surely dances to it", "{n} guests surely dance to it"),
+            self.rules.phase and self.rules.suits_phase(genre)
+            and T("{genre} suits “{phase}”", genre=T(GENRE_NAMES[genre]), phase=T(PHASES[self.rules.phase][0])),
+        ]  # fmt: skip
+        return sentences(*parts) if any(parts) else ""
+
     def facts(self, t: dict, opening: dict | str = "", after: str | None = None) -> list[dict]:
         """Every reason for a song, by topic, for the host."""
         brain, rules, uri, genre = self.brain, self.rules, t["uri"], t["genre"]
-        name, wished = T(GENRE_NAMES[genre]), votes(t) > 0
+        wished = votes(t) > 0
         out = []
 
         def add(label: str, *parts):
@@ -1758,22 +1789,7 @@ class Party:
             return target if value else join([target, miss])
 
         add("Selection", *[w for w in t.get("why") or [] if w != opening])
-        phase = T(PHASES[rules.phase][0])
-        if not rules.phase:
-            add("Phase", T("Automatic, the Auto-DJ judges the mood itself"))
-        else:
-            add("Phase", T("{genre} suits “{phase}”" if rules.suits_phase(genre) else "{genre} does not really belong to “{phase}”", genre=name, phase=phase))
-        fans = self.dancers()[genre]
-        add("Genre", "" if opening else name, opening, fans and N(fans, "{n} guest surely dances to it", "{n} guests surely dance to it"))
-        if after and after != genre and after in GENRE_NAMES:
-            crowd = [g for g in self.guests.values() if after in g.get("genres", [])]
-            both, before = sum(genre in g["genres"] for g in crowd), T(GENRE_NAMES[after])
-            good = rules.suits_crowd(after, genre, native=True)
-            add(
-                "Audience",
-                T("{genre} suits those who danced to {before}" if good else "{genre} is not ideal for those who danced to {before}", genre=name, before=before),
-                crowd and T("{n} of {all} guests who dance to {before} also like {genre}", n=both, all=len(crowd), before=before, genre=name),
-            )
+        out += self.genre_facts(genre, opening, after)
         focus = self.focus.get(genre, ("", ""))
         decade, wanted = brain.decade_of(t), self.settings["decade"]
         year = brain.years.get(uri)
@@ -1842,7 +1858,11 @@ class Party:
         for t in plan:
             if t["pos"] == 1:
                 opening, after = t.get("opening", ""), t.get("after")
-            upcoming.append(show(t) | {"starts": start})
+            upcoming.append(show(t) | {"starts": start, "song_why": [w for w in t.get("why") or [] if w != opening][:1]})
+            if t["pos"] == 1:
+                upcoming[-1]["genre_why"] = self._why_genre(t["genre"], opening)
+                if facts:
+                    upcoming[-1]["genre_facts"] = self.genre_facts(t["genre"], opening, after)
             if facts:
                 upcoming[-1]["facts"] = self.facts(t, opening, after)
             start += self._length(t)
@@ -1867,9 +1887,10 @@ class Party:
         current = show(self.current) if self.current else None
         if current:  # in short for the guests: why this song, why this genre
             opening = self.current.get("opening") or ""
-            song = [w for w in self.current.get("why") or [] if w != opening]
-            current["reasons"] = [*song, *([opening] if opening else [])]
+            current["reasons"] = [w for w in self.current.get("why") or [] if w != opening]
+            current["genre_why"] = self._why_genre(self.current["genre"], opening)
         if current and facts:
+            current["genre_facts"] = self.genre_facts(self.current["genre"], self.current.get("opening", ""), self.current.get("after"))
             current["facts"] = self.facts(self.current, self.current.get("opening", ""), self.current.get("after"))
         if current and current["pos"]:
             current["of"] = current["pos"]  # grows while the Auto-DJ fills up the block
