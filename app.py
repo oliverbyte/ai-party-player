@@ -209,7 +209,7 @@ async def host_page(request: web.Request):
 
 
 def guest_id(request: web.Request) -> str:
-    return request.cookies.get(GUEST_COOKIE, "")
+    return request.app[PARTY].known_as(request.cookies.get(GUEST_COOKIE, ""))
 
 
 @routes.get("/api/state")
@@ -262,11 +262,11 @@ async def search(request: web.Request):
 
 @routes.post("/api/join")
 async def join(request: web.Request):
-    guest = guest_id(request) or secrets.token_urlsafe(12)
+    guest = request.cookies.get(GUEST_COOKIE, "")[:40] or secrets.token_urlsafe(12)  # of this device
     data = await body(request)
-    request.app[PARTY].join(guest[:40], str(data.get("name") or ""), data.get("year"), data.get("genres"))
+    request.app[PARTY].join(guest, str(data.get("name") or ""), data.get("year"), data.get("genres"))
     response = ok()
-    response.set_cookie(GUEST_COOKIE, guest[:40], max_age=2 * 86400, httponly=True, samesite="Lax", secure=is_tunnel(request))
+    response.set_cookie(GUEST_COOKIE, guest, max_age=2 * 86400, httponly=True, samesite="Lax", secure=is_tunnel(request))
     return response
 
 
@@ -362,6 +362,12 @@ async def host_block_genre(request: web.Request):
 @routes.get("/api/host/crowd")
 async def host_crowd(request: web.Request):
     return web.json_response(request.app[PARTY].crowd())
+
+
+@routes.post("/api/host/guest/remove")
+async def host_remove_guest(request: web.Request):
+    request.app[PARTY].remove_guest(str((await body(request)).get("id") or ""))
+    return ok()
 
 
 @routes.post("/api/host/order")

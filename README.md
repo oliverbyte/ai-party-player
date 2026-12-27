@@ -93,7 +93,7 @@ Then set `TUNNEL_NAME=party` and `PUBLIC_URL=https://party.example.com` in `.env
 
 The host page has six areas: **Live** (phase, genre, decade, language, volume and the plan), **Search** (find,
 wish or play a song), **Party** (occasion, country, QR codes and links, playlist),
-**Audience** (years of birth, genres and what each guest did), **Genres** and **Rules**.
+**Audience** (years of birth, genres and what each guest did, ✕ removes a guest), **Genres** and **Rules**.
 
 ## How songs are arranged
 
@@ -244,7 +244,8 @@ They summarise advice from working DJs for private parties, not scientific findi
   and title are sent there. If there are no lyrics, it relies on what it knows about the song.
 - Songs fade out and the next one starts. Apple does not allow real mixing of its songs.
 - Without an Apple key, Apple allows only about 20 searches a minute.
-- Guests are recognised by a cookie. Someone who deletes it can vote again.
+- Guests are recognised by a cookie. Whoever signs up again with the same name and year of birth, maybe on another device, is the
+  same guest, and the newest genres count. So two guests of the same name and age have to use different names.
 - Wishes, votes and history survive a restart for 12 hours. For a new party earlier than that,
   press "Start a new party" under Party.
 - With `HOST=127.0.0.1` in `.env` only this computer can open the pages.

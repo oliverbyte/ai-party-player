@@ -91,5 +91,6 @@ select.set { border-color: var(--accent); color: var(--accent); }
 .person { padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .person p { margin: 0 0 2px; }
 .person .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.person .head > :last-child { flex: none; font-size: 14px; }
+.person .head > :first-child { flex: 1; min-width: 0; }
+.person .head > :nth-child(2) { flex: none; font-size: 14px; }
 .person .here { color: var(--accent); }

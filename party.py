@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import copy
+import hashlib
 import json
 import logging
 import random
@@ -134,6 +135,7 @@ class Party:
         self.music, self.brain, self.rules = music, brain, rules
         self.seen: dict[str, float] = {}  # when the guest page was last open, by guest
         self.guests: dict[str, dict] = {}  # id -> name and time of the last wish
+        self.aliases: dict[str, str] = {}  # further devices of a guest -> id
         self.wishes: list[dict] = []
         self.ideas: list[dict] = []
         self.spare: list[dict] = []
@@ -202,7 +204,11 @@ class Party:
                 for guest in self.guests.values():
                     if "genres" in guest:
                         guest["genres"] = list(dict.fromkeys(LEGACY.get(g, g) for g in guest["genres"]))
+                self.aliases = {k: g for k, g in old.get("aliases", {}).items() if g in self.guests}
                 self._recount()
+                for key in list(self.guests):  # signed up twice before that was noticed
+                    if key in self.guests and (twin := self._twin(self.guests[key]["name"], self.guests[key].get("year"), key)):
+                        self._merge(twin, key)
                 self.seen = {k: time.monotonic() - (time.time() - g["here"]) for k, g in self.guests.items() if g.get("here")}
                 self.paused = old["paused"]
                 self.position = (old["position"], time.monotonic(), False)
@@ -211,7 +217,7 @@ class Party:
 
     def save(self):
         data = {
-            "at": time.time(), "guests": self.guests, "wishes": self.wishes, "kinds": self.kinds,
+            "at": time.time(), "guests": self.guests, "aliases": self.aliases, "wishes": self.wishes, "kinds": self.kinds,
             "current": self.current, "count": self.count, "goal": self.goal, "history": self.history,
             "paused": self.paused, "position": self.elapsed(), "disliked": sorted(self.disliked),
         }  # fmt: skip
@@ -350,7 +356,8 @@ class Party:
     # --- guests
 
     def join(self, guest: str, name: str, year, genres):
-        """Sign up, or change the details later."""
+        """Sign up, or change the details later. The same name and year of birth again is the same guest, maybe with another device."""
+        guest = self.known_as(guest)
         name = re.sub(r"\s+", " ", name).strip()[:24]
         if not name:
             raise UserError("Please enter your name")
@@ -359,18 +366,92 @@ class Party:
         chosen = [g for g in GENRE_NAMES if isinstance(genres, list) and g in genres and g not in NOT_DANCED]
         if not chosen:
             raise UserError("Please tick at least one genre you dance to")
+        if twin := self._twin(name, year, guest):
+            if len(self.aliases) >= 5000:
+                raise UserError("Too many guests")
+            if guest in self.guests:
+                self._merge(guest, twin)
+            self.aliases[guest] = guest = twin
         if guest not in self.guests and len(self.guests) >= 2000:
             raise UserError("Too many guests")
-        self.guests[guest] = self.guests.get(guest, {"last": 0, "joined": time.time(), "did": {}}) | {"name": name, "year": year, "genres": chosen}
+        self.guests[guest] = self.guests.get(guest, {"last": 0, "joined": time.time(), "did": {}}) | {"name": name, "year": year, "genres": chosen, "changed": time.time()}
         for t in self.wishes:
             if t["guest"] == guest:
                 t["by"] = name
         self._count_guests()
         self.save()
 
+    def known_as(self, device: str) -> str:
+        """The id of the guest who uses this device."""
+        return self.aliases.get(device, device)
+
+    def _twin(self, name: str, year: int | None, guest: str) -> str | None:
+        """Another entry of the same person."""
+        return next((k for k, g in self.guests.items() if year and k != guest and g.get("year") == year and g["name"].casefold() == name.casefold()), None)
+
+    def _tracks(self) -> list[dict]:
+        return [*self.wishes, *self.ideas, *self.spare, *self.history, *([self.current] if self.current else [])]
+
+    def _merge(self, old: str, guest: str):
+        """Make two entries one guest, with everything both did."""
+        gone, kept = self.guests.pop(old), self.guests[guest]
+        for t in self._tracks():
+            for key in ("votes", "downs"):
+                if old in (t.get(key) or []):
+                    t[key] = list(dict.fromkeys(guest if g == old else g for g in t[key]))
+            if t.get("guest") == old:
+                t["guest"] = guest
+            if guest in (t.get("votes") or []) or t.get("guest") == guest:
+                t["downs"] = [g for g in t.get("downs") or [] if g != guest]
+        for k in self.kinds:
+            k["guest"] = guest if k["guest"] == old else k["guest"]
+        latest = max((gone, kept), key=lambda g: g.get("changed") or g.get("joined") or 0)  # the newest details count
+        kept |= {k: latest[k] for k in ("name", "genres", "changed") if k in latest}
+        did, more = kept.setdefault("did", {}), gone.get("did", {})
+        did |= {k: did.get(k, 0) + n for k, n in more.items()}
+        kept["last"] = max(kept.get("last", 0), gone.get("last", 0))
+        for key, pick in (("joined", min), ("here", max)):
+            if times := [g[key] for g in (kept, gone) if g.get(key)]:
+                kept[key] = pick(times)
+        if seen := [self.seen[k] for k in (old, guest) if k in self.seen]:
+            self.seen[guest] = max(seen)
+        self.seen.pop(old, None)
+        self.aliases = {k: guest if g == old else g for k, g in self.aliases.items()} | {old: guest}
+
+    @staticmethod
+    def _tag(guest: str) -> str:
+        """Names a guest for the host page. The id itself is the key to the guest's page."""
+        return hashlib.sha256(guest.encode()).hexdigest()[:16]
+
+    def remove_guest(self, tag: str):
+        """Host: forget a guest with all open wishes and votes. Whoever is still there can sign up again."""
+        guest = next((k for k in self.guests if self._tag(k) == tag), None)
+        if not guest:
+            raise UserError("This guest is no longer there")
+        for k in [k for k in self.kinds if k["guest"] == guest]:
+            self.kinds.remove(k)
+            self._release(k)
+        for t in self._tracks():
+            wished = votes(t) > 0
+            for key in ("votes", "downs"):
+                if guest in (t.get(key) or []):
+                    t[key] = [g for g in t[key] if g != guest]
+            mine = t.get("guest") == guest
+            if mine:
+                t["guest"], t["by"] = None, ""
+            if wished and not votes(t) and any(w is t for w in self.wishes):
+                self.wishes = [w for w in self.wishes if w is not t]
+                if not mine:  # a suggestion of the Auto-DJ this guest voted for
+                    self.ideas.append(t)
+        del self.guests[guest]
+        self.seen.pop(guest, None)
+        self.aliases = {k: g for k, g in self.aliases.items() if g != guest}
+        self._count_guests()
+        self.save()
+
     def new_event(self):
         """Forget guests, wishes, votes and history. The current song plays on."""
-        self.guests, self.seen, self.disliked = {}, {}, set()
+        self.guests, self.aliases, self.seen, self.disliked = {}, {}, {}, set()
         self.wishes, self.kinds, self.history = [], [], []
         self.order, self.later, self.forced, self.chosen, self.skipped = [], [], None, None, {}
         if self.current:
@@ -412,7 +493,7 @@ class Party:
         played = Counter(t.get("guest") for t in self.history)
         return [
             {
-                "name": g["name"], "year": g.get("year"), "genres": g.get("genres", []),
+                "id": self._tag(key), "name": g["name"], "year": g.get("year"), "genres": g.get("genres", []),
                 "active": self.seen.get(key, since - 1) >= since,
                 "away": round(now - g["here"]) if g.get("here") else None,
                 "played": played[key],

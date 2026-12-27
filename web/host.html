@@ -303,13 +303,13 @@ async function audience() {
   const byName = (a, b) => a.name.localeCompare(b.name, lang);
   const order = { name: byName, year: (a, b) => (a.year || 9999) - (b.year || 9999) || byName(a, b), busy: (a, b) => busy(b) - busy(a) || b.active - a.active || byName(a, b) };
   const people = all.sort(order[$('sort').value]).map(g => ({
-    name: g.name, year: g.year, active: g.active, seen: g.active ? say('active now') : g.away === null ? say('not here for a while') : ago(g.away),
+    id: g.id, name: g.name, year: g.year, active: g.active, seen: g.active ? say('active now') : g.away === null ? say('not here for a while') : ago(g.away),
     genres: g.genres.map(x => GENRES[x] || x).join(', '),
     did: busy(g) ? [g.wishes && many(g.wishes, '{n} song wish', '{n} song wishes') + (g.played ? ` (${say('{n} played', { n: g.played })})` : ''), g.kinds && many(g.kinds, '{n} general wish', '{n} general wishes'),
       g.ups && many(g.ups, 'voted for {n} song', 'voted for {n} songs'), g.downs && many(g.downs, 'voted against {n} song', 'voted against {n} songs')].filter(Boolean).join(' · ') : say('No wishes or votes yet'),
   }));
   update($('people'), people, () => people.map(g => el('li', { className: 'person' },
-    el('p', { className: 'head' }, el('span', {}, el('b', { textContent: g.name }), g.year ? ` · ${g.year}` : ''), el('span', { className: g.active ? 'here' : 'dim', textContent: g.seen })),
+    el('p', { className: 'head' }, el('span', {}, el('b', { textContent: g.name }), g.year ? ` · ${g.year}` : ''), el('span', { className: g.active ? 'here' : 'dim', textContent: g.seen }), el('button', { textContent: '✕', title: say('Remove guest'), ariaLabel: say('Remove {name}', { name: g.name }), onclick: () => confirm(say('Remove {name}? Open wishes and votes of this guest are deleted.', { name: g.name })) && run(async () => { await api('/api/host/guest/remove', { id: g.id }); $('msg').textContent = say('{name} is removed.', { name: g.name }); await audience(); }) })),
     el('p', { textContent: g.did }), el('p', { className: 'dim', textContent: g.genres && say('Dances to: {genres}', { genres: g.genres }) }))));
 }
 $('sort').onchange = () => run(audience);

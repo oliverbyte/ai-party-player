@@ -1502,6 +1502,55 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p._start(track | {"pos": 1})
             self.assertEqual(p.state()["current"]["wishers"], names, track["name"])
 
+    async def test_same_name_and_year_is_the_same_guest(self):
+        p, before = self.party, len(self.party.guests)
+        year = p.guests["lea"]["year"]
+        await p.wish(song(1, "rock"), "lea")
+        p.join("phone", " LEA ", year, ["pop"])
+        self.assertEqual((len(p.guests), p.known_as("phone"), p.guests["lea"]["genres"]), (before, "lea", ["pop"]))
+        p.join("other", "Lea", year + 1, ["pop"])
+        self.assertEqual(p.known_as("other"), "other")  # another Lea
+        await p.wish(song(2, "rock"), "other")
+        p.vote("apple:1", "other", 1)
+        p.wish_kind("other", "disco", "", "")
+        p.join("other", "Lea", year, ["rock"])  # had mistyped the year
+        self.assertEqual((len(p.guests), p.known_as("other"), p.kinds[0]["guest"]), (before, "lea", "lea"))
+        self.assertEqual([(t["guest"], t["votes"]) for t in p.wishes], [("lea", ["lea"])] * 2)
+        self.assertEqual(p.guests["lea"]["did"]["wishes"], 2)
+        again = Party(FakeMusic(), FakeBrain(), rules())
+        self.assertEqual((again.known_as("phone"), len(again.guests)), ("lea", before))
+        p.guests["twin"] = {"name": "lea", "year": year, "genres": ["soul"], "last": 0, "joined": time.time() + 9}  # stored by an older version
+        p.save()
+        again = Party(FakeMusic(), FakeBrain(), rules())
+        self.assertEqual((len(again.guests), again.known_as("twin"), again.known_as("phone")), (before, "lea", "lea"))
+        self.assertEqual(again.guests["lea"]["genres"], ["soul"])  # the newest ones
+
+    async def test_host_removes_a_guest(self):
+        p = self.party
+        await self.online()
+        p.join("phone", "Lea", p.guests["lea"]["year"], ["rock"])
+        await p.wish(song(9, "rock"), "lea")
+        await p.tick()
+        for i, guest in ((1, "lea"), (2, "lea"), (3, "tom")):
+            p.rules = rules(without=("guest_wait", "guest_max"))
+            await p.wish(song(i, "rock"), guest)
+        p.vote("apple:2", "tom", 1)
+        p.vote("apple:3", "lea", -1)
+        p.ideas = [song(4, "rock", votes=0)]
+        p.vote("apple:4", "lea", 1)
+        p.wish_kind("lea", "disco", "", "")
+        tag = next(g["id"] for g in p.crowd() if g["name"] == "Lea")
+        self.assertNotIn("lea", tag)
+        p.remove_guest(tag)
+        self.assertEqual((set(p.guests), p.kinds, p.aliases), ({"tom"}, [], {}))
+        self.assertEqual([(t["uri"], t["guest"], t["votes"], t.get("downs", [])) for t in p.wishes], [("apple:2", None, ["tom"], []), ("apple:3", "tom", ["tom"], [])])
+        self.assertEqual((ids(p.ideas), p.state()["current"]["wishers"]), ([4], []))
+        self.assertIsNone(p.state("lea")["profile"])  # the guest page asks for the name again
+        with self.assertRaises(UserError):
+            p.remove_guest(tag)
+        p.join("phone", "Lea", 1985, ["rock"])
+        self.assertEqual(len(p.guests), 2)
+
     async def test_active_guests(self):
         p = self.party
         for guest in ("lea", "tom", "kim"):
