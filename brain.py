@@ -157,7 +157,7 @@ class Brain:
             with contextlib.suppress(OSError):
                 GENRES_FILE.unlink(missing_ok=True)
 
-    async def ask(self, prompt: str, creative: bool = False, quick: bool = False) -> dict:
+    async def ask(self, prompt: str, creative: bool = False, quick: bool = False, again: bool = False) -> dict:
         """One JSON object from the model, empty if it is unavailable or talks nonsense."""
         if not (LLM_BASE_URL and LLM_MODEL):
             return {}
@@ -172,7 +172,7 @@ class Brain:
                 json={
                     "model": LLM_MODEL,
                     "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.7 if creative else 0.1,
+                    "temperature": 0.7 if creative else 0.4 if again else 0.1,
                     "max_tokens": 6000,
                     **extra,
                 },
@@ -182,9 +182,15 @@ class Brain:
                 content = (await r.json())["choices"][0]["message"]["content"]
             # Reads the first object only, the model sometimes adds another one or remarks.
             answer, _ = json.JSONDecoder().raw_decode(content, content.index("{"))
-            return answer if isinstance(answer, dict) else {}
-        except (TimeoutError, ClientError, ValueError, LookupError, TypeError, AttributeError) as e:
+            return answer
+        except (TimeoutError, ClientError) as e:
             log.warning("Language model unavailable: %s %s", type(e).__name__, e)
+            return {}
+        except (ValueError, LookupError, TypeError, AttributeError) as e:
+            if not again:  # now and then it only ponders or breaks off, the second answer is nearly always fine
+                log.info("The language model gave no usable answer, asking again")
+                return await self.ask(prompt, creative, quick=True, again=True)
+            log.warning("The language model gave no usable answer twice, going on without it: %s %s", type(e).__name__, e)
             return {}
 
     async def objection(self, track: dict, genre: str) -> dict | None:

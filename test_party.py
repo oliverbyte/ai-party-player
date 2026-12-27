@@ -515,6 +515,19 @@ class MoodTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([t["bpm"] for t in tracks], [70, 140, 96, 95, 70, 170, 85, 70])
         self.assertEqual(b.vague, {"apple:4"})  # judged again after a restart, with lyrics
 
+    async def test_asks_again_after_an_unusable_answer(self):
+        with mock.patch.object(brain_module, "GENRES_FILE", Path("/nonexistent")):
+            b = Brain(mock.MagicMock(), rules())
+        said = b.http.post.return_value.__aenter__ = mock.AsyncMock()
+        with mock.patch.multiple(brain_module, LLM_BASE_URL="http://model", LLM_MODEL="qwen"):
+            for contents, answer, calls in (
+                (["Let me think", 'Here: {"a": 1} Done.'], {"a": 1}, 2), ([None, ""], {}, 2), (['{"a": 2}'], {"a": 2}, 1), ([TimeoutError()], {}, 1),
+            ):  # fmt: skip
+                said.reset_mock()
+                said.side_effect = [c if isinstance(c, Exception) else mock.Mock(json=mock.AsyncMock(return_value={"choices": [{"message": {"content": c}}]})) for c in contents]
+                self.assertEqual((await b.ask("?"), said.await_count), (answer, calls))
+            self.assertEqual(b.http.post.call_args_list[1].kwargs["json"]["chat_template_kwargs"], {"enable_thinking": False})
+
     async def test_tempo_from_deezer_then_preview_then_model(self):
         with mock.patch.object(brain_module, "GENRES_FILE", Path("/nonexistent")):
             b = Brain(None, rules())
