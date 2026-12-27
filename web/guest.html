@@ -42,9 +42,6 @@
   </section>
   </div>
   <div class="slide">
-  <section class="panel" id="running" hidden><h2 id="running-title">Now playing</h2><ul id="playing"></ul></section>
-  </div>
-  <div class="slide">
   <section class="panel" id="party" hidden>
     <h2>Up next</h2>
     <p class="dim">These songs come next. The Auto-DJ plans them in blocks of one genre, from the wishes and the taste of all guests. You have a say: ▲ moves a song and its genre forward, ▼ moves them back.</p>
@@ -57,7 +54,7 @@
 </div>
 <div id="thanks" class="thanks" role="status" hidden></div>
 <script type="module">
-import { $, GENRES, api, getState, run, el, say, clock, song, reasons, blocks, heading, update, poll } from '/web/common.js';
+import { $, GENRES, api, getState, run, el, say, clock, song, reasons, blocks, update, poll } from '/web/common.js';
 
 const act = (path, t, done, more) => run(async () => { const r = await api(path, { uri: t.uri, ...more }); if (done) $('msg').textContent = done(r); await refresh(); });
 
@@ -252,15 +249,6 @@ async function refresh() {
   $('about').textContent = (profile?.genres || []).map(g => GENRES[g]).filter(Boolean).join(', ') || say('No genres chosen yet');
   $('hello').textContent = s.name ? say('Hi {name}, what do you want to hear?', { name: s.name }) : say('Make a wish');
   $('occasion').textContent = s.title || s.occasion;
-  // Between two songs the last one stays for those who are looking at it.
-  const gap = !s.current && !form && at === $('running').parentElement;
-  $('running').hidden = form || !s.current && !gap;
-  $('running-title').textContent = s.paused ? say('Paused right now') : say('Now playing');
-  if (!gap) update($('playing'), s.current, () => {
-    if (!s.current) return [];
-    const row = song({ ...s.current, why: [] });
-    return [el('li', { className: 'block' }, ...heading(GENRES[s.current.genre], s.current.era)), whySong(row, s.current, ...(s.current.genre_why ? [{ label: say('Genre'), text: s.current.genre_why }] : []))];
-  });
   // Start times move by the second, the minute is all that is shown.
   const list = s.upcoming.map(t => ({ ...t, starts: Math.round(t.starts / 60) * 60 }));
   update($('upcoming'), list, () => list.length ? blocks(list, planned, whyGenre) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);

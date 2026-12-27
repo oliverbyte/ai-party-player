@@ -131,8 +131,8 @@ the order, which then outranks tempo and votes until that block is over.
 On phones guests can allow notifications: then the phone tells them when their song is next and when it plays, also while the page is
 closed. This needs the tunnel (browsers only allow it over https) and, on iPhones, the page on the home screen. The messages are encrypted
 and go through the push service of the browser's maker. The key for it is made on this computer (`.push-key`).
-The guest page has a small navigation for its sections: taste, wish, running song and what comes next.
-It shows the running song, and "Why?" unfolds in short why it plays. Every block, running or planned,
+The guest page has a small navigation for its sections: taste, wish and what comes next. The running song is on the big
+screen. "Why?" unfolds in short why a song comes. Every planned block
 says there why its genre was chosen, on the host page in more detail.
 "+ 1 more song" makes the running block one song longer than the rules say, and the Auto-DJ picks a song that fits.
 "Play now" next to a later genre goes straight to it. Suggestions and wishes before it are planned anew.
