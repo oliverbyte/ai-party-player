@@ -207,7 +207,7 @@ Each of these can be set or left on "Automatic", then the Auto-DJ decides.
   gives that of a compilation.
 - **Language:** German, English or international, which means any other language. It only guides the
   Auto-DJ, too. On "Automatic" it picks a focus for its blocks, as for the decade.
-- **Name of the party:** shown on the big screen and the guest page. Without one the occasion is shown there.
+- **Name of the party:** shown on the big screen, followed by the occasion, and on the guest page. Without one the occasion is shown there.
 - **Occasion:** wedding, birthday, New Year's Eve and so on, with optional details such as
   "turns 40". On "Automatic" the model infers it from the date.
 - **Country:** decides which party classics and local hits are chosen. "Automatic" is the country
