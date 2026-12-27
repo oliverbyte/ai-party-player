@@ -125,6 +125,17 @@
     }
   },
   {
+    "kind": "genre_since",
+    "on": true,
+    "params": {
+      "since": 1990,
+      "genres": [
+        "discofox",
+        "ballermann"
+      ]
+    }
+  },
+  {
     "kind": "soft_start",
     "on": true,
     "params": {
