@@ -6,6 +6,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/style.css">
 <div class="page">
+  <div class="slide">
   <h1 id="hello">Make a wish</h1>
   <p class="dim" id="occasion"></p>
   <section class="panel" id="taste">
@@ -20,6 +21,9 @@
     </form>
     <div id="msg" class="msg" role="status"></div>
   </section>
+  <button class="down" hidden>↓</button>
+  </div>
+  <div class="slide">
   <section class="panel" id="ask" hidden>
     <h2>Wish for a song</h2>
     <form id="search"><div class="line">
@@ -32,7 +36,13 @@
     </details>
     <ul id="results"></ul>
   </section>
+  <button class="down" hidden>↓</button>
+  </div>
+  <div class="slide">
   <section class="panel" id="running" hidden><h2 id="running-title">Now playing</h2><ul id="playing"></ul></section>
+  <button class="down" hidden>↓</button>
+  </div>
+  <div class="slide">
   <section class="panel" id="party" hidden>
     <h2>Up next</h2>
     <p class="dim">Vote on any song with ▲ or ▼. Many votes move a song and its genre forward, votes against move them back.</p>
@@ -40,6 +50,7 @@
     <h3 id="later" hidden>Still waiting</h3>
     <ul id="waiting"></ul>
   </section>
+  </div>
 </div>
 <div id="thanks" class="thanks" role="status" hidden></div>
 <script type="module">
@@ -122,6 +133,46 @@ function planned(t) {
   return whySong(song(line, el('div', { className: 'votes' }, button('▲', t.votes, t.voted, 1, say('Vote for')), button('▼', t.downs, t.down, -1, say('Vote against')))), t);
 }
 
+/* One section fills the screen, the arrow below leads to the next one that is shown. */
+const slides = [...document.querySelectorAll('.slide')];
+const shown = slide => !slide.querySelector('.panel').hidden;
+const show = slide => slide.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+function arrows() {
+  slides.forEach((slide, i) => {
+    const button = slide.querySelector('.down'), next = slides.slice(i + 1).find(shown);
+    if (!button) return;
+    button.hidden = !next;
+    if (next) button.ariaLabel = button.title = next.querySelector('h2').textContent;
+    button.onclick = () => show(next);
+  });
+}
+
+/* The section to go to from here, none while there is more to read in this one. */
+function beside(down) {
+  const all = slides.filter(shown), middle = innerHeight / 2;
+  const at = all.findIndex(slide => slide.getBoundingClientRect().bottom > middle), box = all[at]?.getBoundingClientRect();
+  return box && (down ? box.bottom <= innerHeight + 4 : box.top >= -4) ? all[at + (down ? 1 : -1)] : undefined;
+}
+// A short turn of the wheel or a short swipe is enough. What a trackpad still sends afterwards must not skip a section.
+let moved = 0, turned = 0, force = 0;
+addEventListener('wheel', e => {
+  if (e.ctrlKey || !e.deltaY) return;
+  const now = performance.now(), size = Math.abs(e.deltaY);
+  const same = now - moved < 500 || now - turned < 150 && (size < force || size < 10 || now - moved < 1200);
+  turned = now; force = size;
+  const next = beside(e.deltaY > 0);
+  if (!same && !next) return;
+  e.preventDefault();
+  if (!same) { moved = now; show(next); }
+}, { passive: false });
+let swipe;
+addEventListener('touchstart', e => swipe = e.touches.length === 1 && { y: e.touches[0].clientY, down: beside(true), up: beside(false) }, { passive: true });
+addEventListener('touchend', e => {
+  const way = swipe ? swipe.y - e.changedTouches[0].clientY : 0, next = way > 0 ? swipe.down : swipe.up;
+  if (Math.abs(way) > 40 && next) show(next);
+  swipe = null;
+}, { passive: true });
+
 let profile = null, editing = false;
 
 /* Shows the sign-up form again, filled with what the guest entered before. */
@@ -161,6 +212,7 @@ async function refresh() {
   update($('upcoming'), list, () => list.length ? blocks(list, planned, whyGenre) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);
   $('later').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(planned));
+  arrows();
   if (!form) announce(s);
   return s;
 }
@@ -185,7 +237,7 @@ $('year').max = new Date().getFullYear() - 3;
 $('edit').onclick = () => run(() => edit(true));
 $('cancel').onclick = () => run(() => edit(false));
 $('join').onsubmit = e => { e.preventDefault(); run(async () => { await api('/api/join', { name: $('name').value, year: +$('year').value,
-  genres: [...$('dances').querySelectorAll('input:checked')].map(i => i.value) }); const changed = editing; await edit(false); if (changed) $('msg').textContent = say('Saved'); else $('q').focus(); }); };
+  genres: [...$('dances').querySelectorAll('input:checked')].map(i => i.value) }); const changed = editing; await edit(false); if (changed) $('msg').textContent = say('Saved'); else show($('ask').parentElement); }); };
 $('search').onsubmit = e => { e.preventDefault(); run(async () => {
   const found = await api('/api/search?q=' + encodeURIComponent($('q').value));
   $('results').replaceChildren(...found.map(wish));
