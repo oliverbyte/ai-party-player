@@ -381,6 +381,14 @@ class HitsTest(unittest.IsolatedAsyncioTestCase):
             await h.refresh("DE")
             again = PartyHits(None)
             await again.refresh("DE")  # from the file
+            data = json.loads((Path(folder) / "h.json").read_text())
+            del data["DE"]["lists"]["vibes"]  # saved before this phase existed
+            (Path(folder) / "h.json").write_text(json.dumps(data))
+            late = PartyHits(None)
+            late._get = mock.AsyncMock(side_effect=get)
+            await late.refresh("DE")
+            self.assertEqual((set(late.lists), late.at), (set(h.lists), h.at))
+            self.assertEqual({c.kwargs["q"] for c in late._get.await_args_list if "q" in c.kwargs}, set(hits_module.MOMENTS["vibes"][1]))
         for x in (h, again):
             self.assertEqual(x.count({"name": "Africa (Remastered)", "artists": "Toto"}, "party"), (70, 70))
             self.assertEqual(x.count({"name": "Wannabe", "artists": "The Spice Girls & Guest"}, "party")[0], 35)
@@ -672,6 +680,44 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             p.rules = rules(without=("warmup_modern",))
             p.rules.phase = "warmup"
             self.assertTrue(p._suits(old, "pop"))
+
+    async def test_no_oldies_for_couples(self):
+        p = self.party
+        await p.configure({"phase": "couples"})
+        p.guests = {}
+        self.assertEqual(p._earliest("schlager"), 1990)
+        p.guests = {str(y): {"name": "x", "year": y} for y in (1960, 1984, 1986)}
+        self.assertEqual((p._earliest("schlager"), p._earliest("rock"), p._earliest("swing")), (1994, 0, 0))
+        old, new = (song(i, "schlager", votes=0) for i in (1, 2))
+        with mock.patch.object(FakeBrain, "years", {"apple:1": 1978, "apple:2": 1996}), mock.patch.object(FakeBrain, "ranks", {"apple:1": 10**6}):
+            self.assertEqual([p._suits(t, "schlager") for t in (old, new)], [False, True])  # not even if it is timeless
+            self.assertTrue(p._suits(old | {"votes": ["lea"]}, "schlager"))
+        self.assertEqual(min(p._eras()), "1990")
+        p.guests = {"a": {"name": "x", "year": 2012}}
+        self.assertEqual(p._earliest("discofox"), 2010)
+        await p.configure({"decade": "1970"})
+        self.assertEqual(p._earliest("schlager"), 0)
+
+    async def test_good_vibes_save_the_biggest_hits(self):
+        p = self.party
+        h = PartyHits(None)
+        lists = {
+            "party": (100, {"macarena": {"losdelrio": 80}, "waves": {"mrprobz": 5}}),
+            "vibes": (50, {"macarena": {"losdelrio": 20}, "waves": {"mrprobz": 30}}),
+        }
+        h._use({"country": "DE", "at": 1, "lists": lists})
+        big, light = song(1, "pop", votes=0, name="Macarena", artists="Los Del Rio"), song(2, "pop", votes=0, name="Waves", artists="Mr. Probz")
+        with mock.patch.object(FakeBrain, "hits", h):
+            await p.configure({"phase": "vibes"})
+            p.rules.get("save_hits")["n"] = 1
+            self.assertEqual([p._suits(t, "pop") for t in (big, light)], [False, True])
+            self.assertEqual(p._choices("pop", set()), ["mrprobz: waves"])
+            self.assertTrue(p._suits(big | {"votes": ["lea"]}, "pop"))  # guests may wish for it
+            await p.configure({"phase": "party"})
+            self.assertTrue(p._suits(big, "pop"))
+            p.rules = rules(without=("save_hits",))
+            p.rules.phase = "vibes"
+            self.assertTrue(p._suits(big, "pop"))
 
     async def test_language_guides_the_auto_dj_only(self):
         p = self.party

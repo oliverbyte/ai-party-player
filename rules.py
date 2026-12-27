@@ -213,7 +213,7 @@ CROWDS = [
 HOMELY = {"schlager", "ballermann", "folk"}  # follow pop only if it is sung in the local language
 
 COUPLES = (
-    "Couples dance the Discofox together. Danceable Schlager and Discofox songs with a steady beat, from the classics to the hits of today, "
+    "Couples dance the Discofox together. Danceable Schlager and Discofox songs with a steady beat that the guests know from their own time or that are hits today, no oldies, "
     "for example by Wolfgang Petry, Andrea Berg, Helene Fischer, Fantasy or Michael Wendler. Every such song is a couple dance and suits."
 )
 # Elsewhere couples dance to other music.
@@ -227,6 +227,7 @@ PHASES = {
     "": ("Automatic", "", []),
     "arrival": ("Guests arriving", "Guests arrive and chat. Modern, relaxed feel-good songs in the background, no oldies and no disco.", ["easy", "pop", "soul", "rnb", "latin", "house", "indie"]),
     "dinner": ("Dinner", "Dinner. Restrained music that allows conversation, nobody dances.", ["dinner", "easy", "soul", "classic"]),
+    "vibes": ("Good Vibes", "Shortly before the dancing starts. Cheerful, summery, light pop that puts everybody in a good mood and makes them look forward to dancing. Well-known feel-good songs, but not the biggest party hits, they are kept for the dance floor.", ["pop", "latin", "reggae", "house", "soul", "indie"]),
     "kids": ("Kids’ Disco", "The children dance. Well-known children's songs, songs with movements and clean, happy pop.", ["kids", "film", "pop", "disco"]),
     "honour": ("Dance of honour", "The dance of honour or first dance. Romantic, well-known songs for a slow dance or waltz.", ["ballad", "ballroom", "easy", "pop", "soul"]),
     "couples": ("Couples dancing", COUPLES, ["discofox", "schlager"]),
@@ -252,7 +253,7 @@ GENRE_ERAS = {
     "hiphop": (1990, 2020), "rnb": (1990, 2020), "metal": (1970, 2020), "punk": (1970, 2020), "indie": (1980, 2020),
 }  # fmt: skip
 REMAKES = {"house", "edm", "techno", "eurodance", "dnb"}  # where old hits come back as new dance tracks
-EARLY_PHASES = {"arrival", "warmup"}  # too early for old hits
+EARLY_PHASES = {"arrival", "vibes", "warmup"}  # too early for old hits
 SAD_PHASES = {"honour", "slow", "outro"}  # touching songs are welcome here
 OCCASIONS = [
     "Wedding", "Wedding eve party", "Stag or hen party", "Engagement", "Wedding anniversary", "Birthday", "Children’s birthday",
@@ -298,10 +299,12 @@ KINDS = {
     "vote_out": ("limit", "Songs voted down are dropped", "If a suggestion of the Auto-DJ has this many more votes against it than for it, it is replaced and not suggested again today. Votes against wishes of guests only move them back. Songs you place yourself as the DJ stay.", {"n": number("Votes against", 2, 1, 50)}, False),
     "era_mix": ("limit", "Mix music from all times", "Even those born in the 80s do not only want music from their own youth. The Auto-DJ keeps count of the decades the last songs came from and then looks for those that came too short. Apart from the guests’ own time, the rest is spread over newer and older hits. While guests arrive and warm up there is more new music. If you set a decade, that counts.", {"own": number("Percent from the youth of the guests", 40, 0, 100)}, False),
     "guest_taste": ("limit", "Suits the age of the guests", "The Auto-DJ plays songs that at least a third of the guests know from childhood, youth or later, and timeless hits that are still heard a lot today. Songs from the youth of the guests come first, unless “Mix music from all times” is on. When new guests join, this adapts at once. It only chooses waltz, swing and folk music if there are enough older guests or if somebody likes the genre. The language model also checks every song: does it suit these ages in the phase you set? Wishes of guests are always allowed, and a decade chosen at the DJ desk comes first.", {}, False),
-    "warmup_modern": ("limit", "Newer songs at the beginning", "In the phases “Guests arriving” and “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
+    "warmup_modern": ("limit", "Newer songs at the beginning", "In the phases “Guests arriving”, “Good Vibes” and “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
+    "couples_own": ("limit", "No oldies for couples", "In the phase “Couples dancing” the Auto-DJ only plays songs from a time when at least half of the guests had already reached this age. It adapts when new guests join. As long as no year of birth is known, songs from 1990 on count. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"age": number("Age of the guests when the song came out", 10, 0, 40)}, False),
+    "save_hits": ("limit", "Save the biggest hits for the dance floor", "In the phase “Good Vibes” the Auto-DJ leaves out the songs found in most public party playlists, so that they are still fresh when everybody is dancing. Wishes of guests are always allowed.", {"n": number("About this many of the biggest party hits", 150, 1, 1000)}, False),
     "no_sad": ("limit", "No sad songs", "The Auto-DJ avoids sad and melancholic songs, even if they are big hits. Blocks of ballads and the phases dance of honour, slow dancing and winding down are exempt. The language model judges the mood by the lyrics. Wishes of guests are always allowed.", {}, False),
     "block_words": ("limit", "Blocked artists and words", "Songs by these artists or with these words in the title are blocked for guests and Auto-DJ.", {"words": {"type": "words", "label": "Separated by commas", "default": []}}, True),
-    "party_only": ("limit", "Only real party songs at the party", "In the party phases, also with “Automatic”, the Auto-DJ only suggests songs that are in public party playlists at Deezer. This does not apply to arrival, dinner, dance of honour and other calm phases, nor to the kids’ disco, wishes of guests and special genres such as country or waltz, which hardly appear in party playlists.", {"n": number("In at least this many playlists", 1, 1, 50)}, False),
+    "party_only": ("limit", "Only real party songs at the party", "In the party phases, also with “Automatic”, the Auto-DJ only suggests songs that are in public party playlists at Deezer. This does not apply to arrival, dinner, Good Vibes, dance of honour and other calm phases, nor to the kids’ disco, wishes of guests and special genres such as country or waltz, which hardly appear in party playlists.", {"n": number("In at least this many playlists", 1, 1, 50)}, False),
     "no_far_right": ("limit", "No far-right artists", "Songs by these artists are blocked for guests and Auto-DJ, also as a guest on another song. You can change and extend the list.", {"artists": {"type": "words", "label": "Separated by commas", "default": FAR_RIGHT}}, False),
     "block_genres": ("limit", "Blocked genres", "These genres do not play at all.", {"genres": {"type": "genres", "label": "Genres", "default": []}}, True),
     "explicit": ("limit", "Block explicit titles", "Without a time for the whole evening, otherwise only until that time. From 6 in the morning the block applies again.", {"from": {"type": "time?", "label": "allowed from", "default": ""}}, False),
@@ -314,7 +317,7 @@ KINDS = {
     "genre_rest": ("genre", "Not played for the longest time", "The genre whose last block was the longest ago.", {}, False),
     "song_votes": ("song", "Most votes", "The wishes with the most votes get into the block, the rest waits for the next block of this genre.", {}, False),
     "song_fair": ("song", "Those whose turn has not come yet", "Wishes of guests who had fewer songs played today.", {}, False),
-    "song_known": ("song", "Party hits first", "The Auto-DJ prefers songs that are really popular at parties to mere radio hits. What counts is how many public party playlists at Deezer contain a song, and to a small extent its popularity at Deezer overall. The dance of honour, calm phases and the kids’ disco have playlists of their own. For wishes the rule only counts if there are more than fit into the block.", {}, False),
+    "song_known": ("song", "Party hits first", "The Auto-DJ prefers songs that are really popular at parties to mere radio hits. What counts is how many public party playlists at Deezer contain a song, and to a small extent its popularity at Deezer overall. The dance of honour, calm phases, Good Vibes and the kids’ disco have playlists of their own. For wishes the rule only counts if there are more than fit into the block.", {}, False),
     "song_oldest": ("song", "Waiting the longest", "The older wish first.", {}, False),
     "order_modern": ("order", "From older to more modern", "The songs of a block play by decade: after a newer song no older one follows. An older wish waits for the next block of the genre. If the rule is at the top and “Tempo rises” comes right after it, both apply: no song is older or slower than the one before. Further down it only counts in a tie.", {}, False),
     "order_tempo": ("order", "Tempo rises", "From the slowest to the fastest song. A new wish that is slower than the running song waits for the next block of the genre. The tempo comes from Deezer, otherwise the app measures it from the preview.", {}, False),

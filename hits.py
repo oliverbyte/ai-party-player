@@ -44,6 +44,11 @@ MOMENTS = {  # what to count separately: the phases of the party and what to sea
         ["Sektempfang", "Hochzeit Dinner", "Dinner Musik", "Hintergrundmusik", "Lounge Musik", "Gute Laune entspannt"],
         ["Cocktail Hour Wedding", "Dinner Party", "Dinner Music", "Background Music", "Feel Good Chill"],
     ),
+    "vibes": (
+        ("vibes",),
+        ["Gute Laune", "Gute Laune Pop", "Gute Laune Sommer", "Sommerhits", "Sommer Vibes", "Summer Vibes", "Feel Good Pop", "Happy Pop", "Beach Bar"],
+        ["Summer Vibes", "Summer Hits", "Feel Good Pop", "Happy Pop", "Good Mood", "Beach Bar", "Summer Pop"],
+    ),
     "kids": (("kids",), ["Kinderdisco", "Kinderparty", "Kindergeburtstag"], ["Kids Party", "Kids Disco"]),
 }  # fmt: skip
 
@@ -61,6 +66,11 @@ class PartyHits:
         # moment -> number of playlists, title -> artist -> how many of them contain the song
         self.lists: dict[str, tuple[int, dict[str, dict[str, int]]]] = {}
         self.top: dict[str, int] = {}
+        self.ranking: list[int] = []  # the counts of all party songs, highest first
+
+    def biggest(self, n: int) -> int:
+        """In how many party playlists a song has to be to belong to the n biggest hits, 0 if that is not known yet."""
+        return self.ranking[min(n, len(self.ranking)) - 1] if self.ranking else 0
 
     def _use(self, data: dict):
         self.country, self.at = data["country"], data["at"]
@@ -68,11 +78,16 @@ class PartyHits:
         for moment, (_, songs) in self.lists.items():
             counts = sorted((n for artists in songs.values() for n in artists.values()), reverse=True)
             self.top[moment] = max(counts[min(20, len(counts) - 1)], 3) if counts else 3
+            if moment == "party":
+                self.ranking = counts
+
+    def _complete(self) -> bool:
+        return time.time() - self.at < MAX_AGE and set(MOMENTS) <= set(self.lists)
 
     async def refresh(self, country: str):
         """Read the lists for the country, make them anew once a month."""
         country = country or "DE"
-        if self.country == country and time.time() - self.at < MAX_AGE or time.monotonic() < self.next_try:
+        if self.country == country and self._complete() or time.monotonic() < self.next_try:
             return
         self.next_try = time.monotonic() + RETRY
         if self.country != country:
@@ -82,17 +97,20 @@ class PartyHits:
             except (OSError, ValueError, LookupError, TypeError, AttributeError):
                 self.country = country
                 self.at = 0.0
-        if time.time() - self.at < MAX_AGE:
+        if self._complete():
             self.next_try = 0.0
             return
         log.info("Counting songs in public party playlists, this takes a few minutes once a month")
-        lists = {moment: await self._count(moment, country) for moment in MOMENTS}
-        if self.country != country or lists["party"][0] < FEW:
+        fresh = time.time() - self.at < MAX_AGE  # then only some are missing, for example those of a new phase
+        lists = {m: fresh and self.lists.get(m) or await self._count(m, country) for m in MOMENTS}
+        lists = {m: found for m, found in lists.items() if found[0]}
+        if self.country != country or lists.get("party", (0,))[0] < FEW:
             log.warning("Not enough party playlists found")
             return
-        data = {"country": country, "at": time.time(), "lists": lists}
+        data = {"country": country, "at": self.at if fresh else time.time(), "lists": lists}
         self._use(data)
-        self.next_try = 0.0
+        if self._complete():
+            self.next_try = 0.0
         log.info("Party playlists: %s", {m: n for m, (n, _) in lists.items()})
         try:
             try:
@@ -152,9 +170,9 @@ class PartyHits:
         whole = bare(track["artists"])  # "A & B and C" may be listed as A, as C or as "A and B"
         return sum(n for artist, n in artists.items() if artist in names or len(artist) > 3 and artist in whole), total
 
-    def choices(self, least: int, without: set[str]) -> list[str]:
-        """Songs of the party playlists to choose from: the most popular ones and a changing part of the others."""
-        _, songs = self.lists.get("party", (0, {}))
+    def choices(self, least: int, without: set[str], moment: str = "party") -> list[str]:
+        """Songs of the playlists for the moment to choose from: the most popular ones and a changing part of the others."""
+        _, songs = self.lists.get(moment, (0, {}))
         found = [(n, f"{artist}: {title}") for title, artists in songs.items() if title not in without for artist, n in artists.items() if n >= least]
         found.sort(reverse=True)
         rest = [f for f in found[CHOICES:] if f[0] > 1] or found[CHOICES:]

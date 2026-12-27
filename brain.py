@@ -592,7 +592,7 @@ class Brain:
     ) -> list[dict]:
         """Songs for a block. "mix" says how many should come from which decade, "since" excludes earlier ones, "choices" are the songs to choose from."""
         played = "\n".join(f"{t['artists']} - {t['name']}" for t in recent)
-        kind = "pleasant, well-known" if genre in CALM or self.rules.phase in QUIET_PHASES else "popular, danceable"
+        kind = "pleasant, well-known" if genre in CALM or self.rules.phase in QUIET_PHASES else "cheerful, summery" if self.rules.phase == "vibes" else "popular, danceable"
         tempo = f" Each must have at least {min_bpm:.0f} BPM." if min_bpm else ""
         if since and not decade:
             tempo += f" Only songs first released in {since} or later, not a single older one."
@@ -606,7 +606,11 @@ class Brain:
             )
         if decade:
             tempo += f" Only songs first released {span(decade)}, no later covers or remixes."
-        if self.rules.get("song_known") is not None:
+        if self.rules.phase == "vibes" and self.rules.suits_phase(genre):
+            tempo += " Take well-known, light feel-good songs that sound like summer. No album tracks or insider tips."
+            if self.rules.get("save_hits") is not None:
+                tempo += " Leave out the biggest party hits that fill every dance floor, they are saved for later."
+        elif self.rules.get("song_known") is not None:
             tempo += (
                 f" Take the songs that people in {self.land()} really play at such a moment of a private party, those found in most "
                 "party playlists first. A radio or chart hit that nobody plays at parties does not count. No album tracks or insider tips."
@@ -627,15 +631,15 @@ class Brain:
         guests = self._guest_text()
         if mix:
             guests += "\nThey want to hear more than the music of their own youth. By year of first release suggest exactly: "
-            guests += ", ".join(f"{n} from {span(d)}" for d, n in sorted(mix.items())) + ". From every decade take its biggest party hits."
+            guests += ", ".join(f"{n} from {span(d)}" for d, n in sorted(mix.items())) + ". From every decade take its " + ("best feel-good songs." if self.rules.phase == "vibes" else "biggest party hits.")
         elif guests and not decade:
             guests += f"\nDivide the {IDEAS} songs between the groups according to these shares."
         if choices:
             tempo += (
-                f" Choose only songs from the list of party songs below that really belong to the genre {genre}, and write artist and title correctly. "
-                "Only if the list has too few of this genre, add others that are played at almost every party."
+                f" Choose only songs from the list below that really belong to the genre {genre}, and write artist and title correctly. "
+                "Only if the list has too few of this genre, add others " + ("in the same mood." if self.rules.phase == "vibes" else "that are played at almost every party.")
             )
-        listed = "\n\nParty songs to choose from:\n" + "\n".join(choices) if choices else ""
+        listed = "\n\nSongs to choose from:\n" + "\n".join(choices) if choices else ""
         unusable = "\n\nDo not suggest these either:\n" + "\n".join(avoid) if avoid else ""
         answer = await self.ask(
             f"You are a DJ at a private party in {self.land()} such as a wedding, a birthday or New Year's Eve, with guests of all ages. It is neither a club nor a festival. Suggest {IDEAS} {kind} songs of the "

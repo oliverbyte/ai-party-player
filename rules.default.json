@@ -105,6 +105,20 @@
     }
   },
   {
+    "kind": "couples_own",
+    "on": true,
+    "params": {
+      "age": 10
+    }
+  },
+  {
+    "kind": "save_hits",
+    "on": true,
+    "params": {
+      "n": 150
+    }
+  },
+  {
     "kind": "no_sad",
     "on": true,
     "params": {}

@@ -19,7 +19,7 @@ from lang import N, T, join, original, sentences, spellings, tell, word
 from music import MARKET, ROOT, Music, UserError, artist_names, song_key, title_key
 from plan import Need, Situation, by_tempo, fits, genre_tests, make_plan, rank, score, votes
 from rules import (
-    CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DECADES, EARLY_PHASES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, Rules, choose, clock_now, close, minutes,
+    CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DATED, DECADES, EARLY_PHASES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, Rules, choose, clock_now, close, minutes,
     title,
 )  # fmt: skip
 
@@ -38,6 +38,7 @@ RETRY = 10.0
 STALLED = 15.0  # seconds without sound after which the next song starts
 CHILDHOOD = 10  # songs this many years older than a guest still belong to their childhood
 FAMOUS = 300_000  # popularity at Deezer from which on a song may be older than the guests if all times are mixed
+LATEST = 2010  # even for very young guests songs from this year on will do, else there are too few
 MODERN = 2005  # year from which on a new version of an old hit counts as modern
 LOOK_BACK = 24  # songs that count for the mix of decades
 EVERGREEN = 700_000  # popularity at Deezer from which a song of any age is still well known
@@ -465,20 +466,40 @@ class Party:
 
     def _earliest(self, genre: str = "") -> int:
         """The Auto-DJ plays no older songs right now, 0 if any will do. What the host chose on purpose goes first."""
+        if self.settings["decade"] or genre and not self.rules.suits_phase(genre):
+            return 0
+        if self.rules.phase == "couples":
+            rule, born = self.rules.get("couples_own"), sorted(self._born())
+            if not rule or genre in DATED:  # nobody would find a waltz or swing from later on
+                return 0
+            return min(born[len(born) // 2] + rule["age"], LATEST) if born else 1990
         rule = self.rules.get("warmup_modern")
-        chosen = self.settings["decade"] or genre and not self.rules.suits_phase(genre)
-        return rule["since"] if rule and self.rules.phase in EARLY_PHASES and not chosen else 0
+        return rule["since"] if rule and self.rules.phase in EARLY_PHASES else 0
 
     def _party_only(self, genre: str) -> int:
         """In how many public party playlists a song has to be right now, 0 if that does not matter."""
         rule = self.rules.get("party_only")
-        return 0 if not rule or self.rules.phase in QUIET_PHASES | {"kids"} or genre in NICHE or not self.rules.suits_phase(genre) else rule["n"]
+        return 0 if not rule or self.rules.phase in QUIET_PHASES | {"kids", "vibes"} or genre in NICHE or not self.rules.suits_phase(genre) else rule["n"]
 
     def _choices(self, genre: str, used: set[str]) -> list[str]:
+        hits = self.brain.hits
+        if self.rules.phase == "vibes" and self.rules.suits_phase(genre):
+            songs = hits.choices(2, used, "vibes")
+            return [s for s in songs if not self._saved(dict(zip(("artists", "name"), s.split(": ", 1), strict=True)), genre)]
         least = self._party_only(genre)
-        return self.brain.hits.choices(least, used) if least else []
+        return hits.choices(least, used) if least else []
+
+    def _saved(self, track: dict, genre: str) -> bool:
+        """Whether the song is such a big party hit that it has to wait until everybody is dancing."""
+        rule = self.rules.get("save_hits")
+        if not rule or self.rules.phase != "vibes" or not self.rules.suits_phase(genre):
+            return False
+        least = self.brain.hits.biggest(rule["n"])
+        return bool(least) and self.brain.hits.count(track, "party")[0] >= least
 
     def _party_song(self, track: dict, genre: str) -> bool:
+        if self._saved(track, genre):
+            return False
         least = self._party_only(genre)
         if not least:
             return True
@@ -1764,12 +1785,13 @@ class Party:
         peak, rank = brain.peaks.get(uri), brain.ranks.get(uri)
         moment = brain.hits.moment(rules.phase)
         count, total = brain.hits.count(t, moment)
-        what = T({"party": "parties", "honour": "first dances and slow dancing", "quiet": "receptions and dinners", "kids": "children’s parties"}[moment])
+        what = T({"party": "parties", "honour": "first dances and slow dancing", "quiet": "receptions and dinners", "vibes": "summer and good mood", "kids": "children’s parties"}[moment])
         if total:
             text = T("In {n} of {all} public playlists for {what}" if count else "In none of {all} public playlists for {what}", n=count, all=total, what=what)
         else:
             text = peak and T("Party playlists are still being counted, best chart position about {n}", n=peak)
-        add("Popularity", text, rank and T("{n} of 100 at Deezer overall", n=round(rank / 10_000)), not (text or rank) and T("not known"))
+        add("Popularity", text, rank and T("{n} of 100 at Deezer overall", n=round(rank / 10_000)), not (text or rank) and T("not known"),
+            rules.phase == "vibes" and rules.get("save_hits") and not wished and T("The biggest party hits wait for the dance floor"))
         if cover := brain.originals.get(uri):
             add("Original", T("New dance version of an old hit, originally by {artist}" if self._remake(t, genre) else "Cover, originally by {artist}", artist=cover))
         else:

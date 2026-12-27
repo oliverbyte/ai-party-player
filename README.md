@@ -110,6 +110,8 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
    playlists at Deezer contain a song, not its place in the radio charts. The first dance, quiet phases and children's
    parties have playlists of their own. They are counted once a month, in the background.
    During the party itself the Auto-DJ only suggests songs that are in at least one of the party playlists.
+   Before that, in the phase "Good Vibes", it plays summery feel-good pop and saves the 150 biggest party hits for the dance floor.
+   In the phase "Couples dancing" it plays no oldies, only songs from the youth of the guests or later.
 3. **Order in the block:** no song is older or slower than the one before. A wish that does not fit in waits for the
    next block of its genre.
 4. **After 4 songs** the genre changes. The same genre never plays in two blocks in a row, unless
@@ -180,9 +182,9 @@ such a block every now and then.
 
 Each of these can be set or left on "Automatic", then the Auto-DJ decides.
 
-- **Phase:** guests arriving, dinner, dance of honour, couples dancing, full party, last songs and
+- **Phase:** guests arriving, dinner, good vibes, dance of honour, couples dancing, full party, last songs and
   more. It limits the genres. Wishes that do not fit wait for a suitable phase.
-- **Phase and genre:** 14 phases from arrival to the last goodbye and 31 genres. The Auto-DJ plays special ones such as
+- **Phase and genre:** 15 phases from arrival to the last goodbye and 31 genres. The Auto-DJ plays special ones such as
   children's songs, waltz, country or classical music only if the phase asks for them or guests like them.
 - **Own genres:** the area "Genres" adds, changes, switches off and deletes genres. The name is enough, the model
   fills in the description, the most similar built-in genre, the decades and example songs, all of which can be
