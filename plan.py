@@ -7,6 +7,7 @@ get into its block and how they are ordered. Suggestions of the Auto-DJ fill the
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import combinations
 
 from lang import N, T, join, sentences
 from music import artist_names
@@ -16,6 +17,8 @@ ENOUGH = 10  # so many suggestions that do not go together with the block, then 
 HORIZON = 40  # songs planned at most
 LAST = float("inf")
 FAMOUS = 0.8  # from here on the reason mentions it
+CHOICE = 9  # of so many popular songs those are picked that let a block end with its biggest hit
+VOTE = 0.2  # what a vote adds to the popularity of a song, which is 1 at most
 
 
 @dataclass
@@ -135,7 +138,16 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         "song_known": lambda t: -s.fame(t),
         "song_oldest": lambda t: t.get("at", 0),
     }
+    hits: dict[str, float] = {}
+
+    def popular(t: dict) -> float:
+        """From party playlists, charts and votes."""
+        if t["uri"] not in hits:
+            hits[t["uri"]] = s.fame(t) + VOTE * score(t)
+        return hits[t["uri"]]
+
     orders = {
+        "order_banger": popular,
         "order_modern": lambda t: s.decade(t) or LAST,
         "order_tempo": lambda t: t.get("bpm") or LAST,
         "order_votes": lambda t: -score(t),
@@ -264,7 +276,18 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                 best = max(best, some, key=len)
                 if len(chosen) + len(best) >= target:
                     break
-            return best
+            if "order_banger" not in order_rules or not best or not moved and fixed:
+                return best
+            # As many songs, but those that let the block build up to its biggest hit.
+            return max([best, *map(list, combinations(stock[:CHOICE], len(best)))], key=lambda some: climax(some, best))
+
+        def climax(some: list[dict], best: list[dict]) -> tuple:
+            """How well the block with these songs gets more popular from song to song, up to the biggest hit."""
+            if some is not best and len(take(chosen, some, len(some))) < len(some):
+                return (-1,)
+            line = [popular(t) for t in ([s.current] if done and s.current else []) + fixed + arranged(chosen + some)]
+            drops = sum(max(a - b, 0) for a, b in zip(line, line[1:], strict=False))
+            return line[-1] >= max(line), sum((i + 1) * x for i, x in enumerate(line)) / len(line) - 3 * drops
 
         def whole() -> list[dict]:
             return fixed + arranged(chosen + fillers) if moved else arranged(fixed + chosen + fillers)
@@ -315,8 +338,6 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                 why.append(join([text, t.get("hint")]))
             else:
                 text = T("Wish from {name}, {votes}", name=t["by"], votes=count(t)) if t.get("by") else T("Suggestion of the Auto-DJ, {votes}", votes=count(t))
-                if t.get("asked"):
-                    text = T("Picked by the Auto-DJ because {reason}", reason=t["asked"])
                 if scarce and song_rules:
                     text = join([text, T("in this block by the rule “{rule}”", rule=title(song_rules[0]))])
                 why.append(text)
@@ -344,6 +365,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                 place.append(T("Tempo stays at {tempo}", tempo=tempo(t)))
             else:
                 place.append(join([tempo(t), T("a little slower because there is nothing faster")]))
+            if "order_banger" in order_rules and i == len(block) - 1 and i + done and t not in by_host and popular(t) >= max(map(popular, block + ([s.current] if done and s.current else []))):
+                place.append(T("The biggest hit of the block comes last"))
             if t is last_one and s.decade(t) and len(block) + done > 1:
                 place.append(T("Last song from the {decade}, as a bridge to the next block", decade=T(DECADES[str(s.decade(t))])))
             last = t.get("bpm") or last

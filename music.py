@@ -6,6 +6,7 @@ public iTunes search still finds the same songs, but only 30 second previews can
 
 import asyncio
 import contextlib
+import itertools
 import json
 import os
 import re
@@ -170,6 +171,27 @@ class Music:
             entry = {"q": key, "at": time.time(), "tracks": result}
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
         return result
+
+    async def playlists(self, queries: list[str], genre: str = "", decade: str = "") -> list[dict]:
+        """The songs of public playlists found for some words. None without an Apple key.
+
+        Those of the genre and decade come first ("Schlager", "70"), then those of Apple's own editors."""
+        if not self.full:
+            return []
+        url = f"{API}/catalog/{MARKET}"
+        pages = await asyncio.gather(*(self._get(f"{url}/search", term=q, types="playlists", limit="10") for q in queries))
+        found = {p["id"]: p for d in pages for p in d.get("results", {}).get("playlists", {}).get("data", [])}
+
+        def order(p: dict) -> tuple:
+            about = p.get("attributes") or {}
+            eras = re.findall(r"\b(?:19|20)?(\d0)(?=er|s)", name := about.get("name", ""))
+            return genre.casefold() not in name.casefold(), decade not in eras if eras else bool(decade) / 2, about.get("playlistType") != "editorial"
+
+        best = [p for p in sorted(found.values(), key=order) if order(p)[1] < 1][:4]
+        lists = await asyncio.gather(*(self._get(f"{url}/playlists/{p['id']}/tracks", limit="100") for p in best))
+        rows = [self._register(map(self._from_api, d.get("data", []))) for d in lists]
+        mixed = [t for row in itertools.zip_longest(*rows) for t in row if t]  # the first ones of each playlist first
+        return list({t["uri"]: t for t in mixed}.values())
 
     def hits(self) -> list[dict]:
         """The best match of every search so far. The rest is often covers nobody knows."""

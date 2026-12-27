@@ -286,18 +286,13 @@ async def kinds(_):
     }))
 
 
-@routes.post("/api/wish/kind")
-async def wish_kind(request: web.Request):
-    data = await body(request)
-    genre, decade, language = (str(data.get(k) or "") for k in ("genre", "decade", "language"))
-    request.app[PARTY].wish_kind(guest_id(request) or "?", genre, decade, language)
-    return ok()
-
-
-@routes.post("/api/withdraw/kind")
-async def withdraw_kind(request: web.Request):
-    request.app[PARTY].withdraw_kind(guest_id(request) or "?", str((await body(request)).get("id") or ""))
-    return ok()
+@routes.get("/api/proposals")
+async def proposals(request: web.Request):
+    """Songs to choose from for a guest who has none in mind."""
+    guest = guest_id(request)
+    if guest not in request.app[PARTY].guests:
+        raise UserError("Please enter your name first")
+    return web.json_response(await request.app[PARTY].propose(guest, *(request.query.get(k, "") for k in ("genre", "decade", "language"))))
 
 
 @routes.post("/api/vote")

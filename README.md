@@ -115,7 +115,7 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
    as well as songs more at home in party playlists than in summer playlists.
    While guests arrive, eat or get in the mood, nothing hard plays: no rock, metal, punk or techno, wishes for them wait.
    In the phase "Couples dancing" it plays no oldies, only songs from the youth of the guests or later.
-3. **Order in the block:** no song is older or slower than the one before. A wish that does not fit in waits for the
+3. **Order in the block:** no song is older or slower than the one before, and where possible the biggest hit comes last. A wish that does not fit in waits for the
    next block of its genre.
 4. **After 4 songs** the genre changes. The same genre never plays in two blocks in a row, unless
    nothing else is available. Then music is better than silence.
@@ -134,8 +134,8 @@ says there why its genre was chosen, on the host page in more detail.
 ✕ leaves out the whole genre: it pauses for two blocks, and wishes for it wait. Songs do not overlap, since Apple's web player
 plays one at a time, but the next one is loaded early, so one fades out and the other fades in without a gap.
 
-Guests without a song in mind can ask for a genre, a decade or a language. This counts like a vote and guides the
-Auto-DJ. The guest does not learn which song it picks, only that the wish was met once a fitting song plays.
+Guests without a song in mind choose a genre, a decade or a language and get matching songs that are popular at parties. The one
+they pick becomes a wish like any other.
 After a wish or a vote for a song a card thanks the guest and says when the song is expected. Another one appears when it is next and when it plays.
 Guests can vote for and against every planned song. A suggestion of the Auto-DJ that gets a vote becomes a
 wish. With two more votes against than for it, it is replaced. Wishes of guests only move back.

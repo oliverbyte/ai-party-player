@@ -109,6 +109,27 @@ class PlanTest(unittest.TestCase):
         out, _ = plan(rules(without=("order_modern", "one_decade")), wishes=some, decade=decade)
         self.assertEqual(ids(out)[0], 3)
 
+    def test_biggest_hit_comes_last(self):
+        def songs(*data, votes=0):
+            return [song(i, "pop", bpm, votes, fame=fame) for i, (bpm, fame) in enumerate(data, 1)]
+
+        fame = {"fame": lambda t: t.get("fame", 0)}
+        # The four most popular songs would end with the weakest of them, others build up to the biggest hit.
+        ideas = songs((100, 1.0), (110, 0.9), (120, 0.8), (130, 0.7), (90, 0.5), (92, 0.6), (95, 0.7))
+        out, _ = plan(forced="pop", ideas=ideas, **fame)
+        self.assertEqual(ids(out)[:4], [5, 6, 7, 1])
+        self.assertIn("Der größte Hit des Blocks", out[3]["why"][-1])
+        self.assertNotIn("größte Hit", " ".join(out[2]["why"]))
+        self.assertEqual(ids(plan(rules(without=("order_banger",)), forced="pop", ideas=ideas, **fame)[0])[:4], [1, 2, 3, 4])
+        # The rest of a running block, and it never costs a song.
+        out, _ = plan(genre="pop", count=1, bpm=90, current=ideas[4], ideas=ideas[:4] + ideas[5:], **fame)
+        self.assertEqual(ids(out)[:3], [6, 7, 1])
+        self.assertEqual(ids(plan(forced="pop", ideas=ideas[:4], **fame)[0]), [1, 2, 3, 4])
+        # With the same tempo popularity decides, and votes count as well.
+        wishes = songs((100, 0.9), (100, 0.5), (100, 0.6), votes=1)
+        wishes[1]["votes"] = ["a", "b", "c", "d"]
+        self.assertEqual(ids(plan(wishes=wishes, autodj=False, **fame)[0]), [3, 1, 2])
+
     def test_one_decade_per_block(self):
         def songs(*eras, votes=1, first=1, genre="pop"):
             return [song(first + i, genre, 100 + i, votes=votes, era=era) for i, era in enumerate(eras)]
@@ -175,7 +196,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan(age_first, wishes=wishes, autodj=False)[0][0]["genre"], "rock")
 
     def test_order_by_votes(self):
-        r = rules({"kind": "order_votes"}, without=("order_tempo", "order_votes"))
+        r = rules({"kind": "order_votes"}, without=("order_tempo", "order_banger", "order_votes"))
         out, _ = plan(r, wishes=[song(1, "rock", 100, 1), song(2, "rock", 140, 5)], autodj=False)
         self.assertEqual(ids(out), [2, 1])
 
@@ -213,7 +234,7 @@ class PlanTest(unittest.TestCase):
         out, _ = plan(**kw)
         self.assertEqual(ids(out), [5, 6, 7, 8])  # the best known, but still with rising tempo
         self.assertIn("sehr beliebten Song", out[-1]["why"][0])
-        self.assertEqual(ids(plan(rules(without=("song_known",)), **kw)[0]), [1, 2, 3, 4])
+        self.assertEqual(ids(plan(rules(without=("song_known", "order_banger")), **kw)[0]), [1, 2, 3, 4])
         wishes = [song(i, "rock", 100, at=i, fame=i / 10) for i in range(1, 7)] + [song(9, "rock", 100, votes=2)]
         out, _ = plan(wishes=wishes, autodj=False, fame=kw["fame"])
         self.assertEqual(set(ids(out[:4])), {9, 6, 5, 4})  # votes still count more
@@ -550,6 +571,9 @@ class FakeMusic:
         return []
 
     async def charts(self, country):
+        return []
+
+    async def playlists(self, queries, genre="", decade=""):
         return []
 
 
@@ -1163,47 +1187,44 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Rock ist dran", now["genre_facts"][0]["text"])
             await p.report({"type": "ended", "serial": p.serial})
 
+    async def test_playlists_of_the_right_decade(self):
+        def lists(*names):
+            return {"results": {"playlists": {"data": [{"id": n, "attributes": {"name": n, "playlistType": "editorial"}} for n in names]}}}
+
+        async def get(url, **params):
+            asked.append(url.split("/")[-2] if url.endswith("/tracks") else params["term"])
+            return {} if url.endswith("/tracks") else lists("80er Schlager", "70er Country", "Schlager Essentials", "70er Schlager")
+
+        asked = []
+        music = music_module.Music(None)
+        with mock.patch.object(music_module.Music, "full", True), mock.patch.object(music, "_get", get):
+            self.assertEqual(await music.playlists(["70er Schlager"], "Schlager", "70"), [])
+        self.assertEqual(asked, ["70er Schlager", "70er Schlager", "Schlager Essentials", "70er Country"])
+
     async def test_guest_without_a_song_in_mind(self):
         p = self.party
         p.join("lea", "Lea", 1985, ["disco", "pop"])
-        await self.online()
         songs = [song(1, "disco", votes=0, decade="1970", fame=0.9), song(2, "disco", votes=0, decade="1980", fame=0.8),
                  song(3, "pop", votes=0, decade="1970", fame=0.7), song(4, "rock", votes=0, decade="1970", fame=1)]  # fmt: skip
-        status = lambda: [k["status"] for k in p.state("lea")["kinds"]]  # noqa: E731
         with mock.patch.object(p.music, "hits", lambda: songs):
             for bad in (("", "", ""), ("nonsense", "", "")):
                 with self.assertRaises(UserError):
-                    p.wish_kind("lea", *bad)
-            p.wish_kind("lea", "disco", "1970", "")
-            with self.assertRaisesRegex(UserError, "schon gewünscht"):
-                p.wish_kind("lea", "disco", "1970", "")
-            await p._serve_kinds()
-            self.assertEqual(status(), ["Der Auto-DJ hat es eingeplant"])
-            self.assertEqual(p.state("tom")["kinds"], [])
-            first = p.state("lea")["upcoming"][0]
-            self.assertEqual((first["uri"], first["mine"], first["voted"]), ("apple:1", False, False))
-            self.assertIn("Lea wünscht sich Disco, 70er", " ".join(first["why"]))
-            self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).kinds, p.kinds)  # survives a restart
-            p.remove("apple:1")  # the host does not like it, so another one is needed
-            await p._serve_kinds()
-            self.assertEqual((ids(p.wishes), p.kinds[0]["tries"]), ([], 1))
-            p.kinds[0]["avoid"], p.kind_pause = [], {}
-            await p._serve_kinds()
-            await p.tick()
-            self.assertEqual(p.current["uri"], "apple:1")
-            self.assertEqual(status(), ["Wurde berücksichtigt und gespielt: „Song 1“ von Artist 1"])
-            p.wish_kind("lea", "", "1970", "")  # only what lea dances to
-            await p._serve_kinds()
-            self.assertEqual(ids(p.wishes), [3])
-            p.withdraw_kind("lea", p.kinds[1]["id"])
-            self.assertEqual((ids(p.wishes), 3 in ids(p.ideas), len(p.kinds)), ([], True, 1))
-            # Any song of the kind will do, also the wish of somebody else.
-            p.wish_kind("lea", "metal", "", "")
-            p._fulfil(song(8, "metal"))
-            self.assertIn("Song 8", status()[1])
-            p.kinds[0]["at"] -= party_module.KIND_SHOWN
-            await p._serve_kinds()
-            self.assertEqual(len(status()), 1)
+                    await p.propose("lea", *bad)
+            self.assertEqual(ids(await p.propose("lea", "disco", "1970", "")), [1])
+            self.assertEqual(ids(await p.propose("lea", "disco", "", "")), [1, 2])
+            self.assertEqual(ids(await p.propose("lea", "", "1970", "")), [1, 3, 4])  # what lea dances to comes first
+            self.assertEqual(p.wishes, [])  # nothing is wished for yet
+            await p.wish(song(1, "disco"), "lea")
+            self.assertEqual(ids(await p.propose("lea", "disco", "", "")), [2])
+            self.assertEqual(ids(await p.propose("tom", "disco", "", "")), [1, 2])  # may vote for it
+        same = [song(i, "disco", votes=0, fame=1 - i / 10) | {"artists": who} for i, who in enumerate(("A", "A", "B"), 1)]
+        with mock.patch.object(p.music, "hits", lambda: same):
+            self.assertEqual(ids(await p.propose("tom", "disco", "", "")), [1, 3, 2])  # every artist once first
+        many = [song(i, "disco", votes=0, fame=0.9 - i / 100) for i in range(1, 60)]
+        with mock.patch.object(p.music, "hits", lambda: many):
+            got = [ids(await p.propose("tom", "disco", "", "")) for _ in range(5)]
+        self.assertTrue(all(len(g) == party_module.PROPOSALS and max(g) <= 31 and g == sorted(g) for g in got))
+        self.assertGreater(len(set(map(tuple, got))), 1)  # not the same ones every time
 
     async def test_radio_mix_of_somebody_else_is_no_radio_edit(self):
         names = {
@@ -1236,17 +1257,30 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         r.phase = "dinner"
         self.assertTrue(r.suits_crowd("dinner", "easy"))
 
-    async def test_german_song_of_any_genre_for_a_general_wish(self):
+    async def test_playlists_come_before_the_model(self):
+        p = self.party
+        songs = [song(i, "schlager", votes=0, decade="1970") | {"year": "1975"} for i in range(1, 8)]
+        songs += [song(8, "schlager", votes=0, decade="1960") | {"year": "1965"}, song(9, "rock", votes=0, decade="1970") | {"year": "1975"}]
+        with (
+            mock.patch.object(p.music, "playlists", mock.AsyncMock(return_value=songs)) as lists,
+            mock.patch.object(FakeBrain, "suggest", mock.AsyncMock(return_value=[])) as ask,
+        ):
+            for _ in range(2):
+                self.assertEqual(ids(await p.propose("lea", "schlager", "1970", "")), [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual((lists.await_count, lists.await_args.args[1:], ask.await_count), (1, ("Schlager", "70"), 0))
+        self.assertEqual(p.spare, [])  # the Auto-DJ goes on with its own choice
+
+    async def test_model_helps_with_songs_to_choose_from(self):
         p = self.party
         p.join("lea", "Lea", 1985, ["pop"])
-        p.wish_kind("lea", "", "1990", "de")
         found = song(7, "schlager", votes=0, decade="1990", language="de")
         with (
-            mock.patch.object(FakeBrain, "suggest", mock.AsyncMock(return_value=[{"artist": "Artist 7", "title": "Song 7"}])),
+            mock.patch.object(FakeBrain, "suggest", mock.AsyncMock(return_value=[{"artist": "Artist 7", "title": "Song 7"}])) as ask,
             mock.patch.object(p.music, "search", mock.AsyncMock(return_value=[found])),
         ):
-            await p._serve_kinds()
-        self.assertEqual([(t["uri"], t["genre"]) for t in p.wishes], [("apple:7", "schlager")])
+            for _ in range(2):  # the second time it is known already
+                self.assertEqual([(t["uri"], t["genre"]) for t in await p.propose("lea", "", "1990", "de")], [("apple:7", "schlager")])
+        self.assertEqual(ask.await_count, 1)
 
     async def test_host_makes_the_block_longer(self):
         p = self.party
@@ -1391,26 +1425,25 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.join("tom", "Tom", 1990, ["rock"])
         await p.wish(song(1, "rock"), "lea")
         await p.wish(song(2, "rock"), "tom")
-        p.wish_kind("lea", "disco", "", "")
 
         def did(name):
             g = next(g for g in p.crowd() if g["name"] == name)
-            return [g[k] for k in ("wishes", "kinds", "ups", "downs", "played")]
+            return [g[k] for k in ("wishes", "ups", "downs", "played")]
 
         lea = p.guests["lea"]["name"]
-        self.assertEqual((did(lea), did("Tom")), ([1, 1, 0, 0, 0], [1, 0, 0, 0, 0]))
+        self.assertEqual((did(lea), did("Tom")), ([1, 0, 0, 0], [1, 0, 0, 0]))
         p.vote("apple:1", "tom", 1)
-        self.assertEqual(did("Tom"), [1, 0, 1, 0, 0])
+        self.assertEqual(did("Tom"), [1, 1, 0, 0])
         p.vote("apple:1", "tom", 1)  # twice counts once
         p.vote("apple:1", "tom", -1)
-        self.assertEqual(did("Tom"), [1, 0, 0, 1, 0])
+        self.assertEqual(did("Tom"), [1, 0, 1, 0])
         p.vote("apple:1", "tom", 0)
         p.remove("apple:2", "tom")
-        self.assertEqual(did("Tom"), [0, 0, 0, 0, 0])
+        self.assertEqual(did("Tom"), [0, 0, 0, 0])
         p.remove("apple:1")  # by the host, the guest did wish for it
-        self.assertEqual(did(lea), [1, 1, 0, 0, 0])
+        self.assertEqual(did(lea), [1, 0, 0, 0])
         p.join("lea", "Lea B", 1985, ["pop"])  # new details, same person
-        self.assertEqual(did("Lea B"), [1, 1, 0, 0, 0])
+        self.assertEqual(did("Lea B"), [1, 0, 0, 0])
 
         self.assertFalse(any(g["active"] for g in p.crowd()))
         p.see("tom")
@@ -1425,7 +1458,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.save()
         again = Party(FakeMusic(), FakeBrain(), rules())
         self.assertTrue(again.crowd()[0]["active"])  # a restart does not send anybody away
-        self.assertEqual(again.guests["lea"]["did"], {"wishes": 1, "kinds": 0, "ups": 0, "downs": 0})
+        self.assertEqual(again.guests["lea"]["did"], {"wishes": 1, "ups": 0, "downs": 0})
 
     async def test_music_of_all_decades(self):
         p = self.party
@@ -1480,9 +1513,8 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         await self.online()
         await p.wish(song(1, "rock", bpm=100), "lea")
         await p.tick()
-        p.wish_kind("lea", "disco", "", "")
         p.new_event()
-        self.assertEqual((p.guests, p.wishes, p.kinds, p.history), ({}, [], [], []))
+        self.assertEqual((p.guests, p.wishes, p.history), ({}, [], []))
         self.assertEqual((p.current["uri"], p.current["by"]), ("apple:1", ""))
         self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).guests, {})
 
@@ -1496,7 +1528,6 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             (song(2, "rock") | {"by": lea, "guest": "lea", "votes": ["tom"]}, lea, [tom]),  # took back the own vote
             (song(3, "rock") | plain | {"votes": ["tom", "gone"]}, "", [tom]),  # a suggestion of the Auto-DJ
             (song(4, "rock") | {"by": "DJ", "guest": None, "votes": ["host"]}, "", []),
-            (song(5, "rock") | plain | {"votes": ["kind:1", "tom"], "wisher": lea}, lea, [tom]),
             (song(6, "rock", votes=0), "", []),
         ):
             await p._start(track | {"pos": 1})
@@ -1521,9 +1552,8 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p.known_as("other"), "other")  # another Lea
         await p.wish(song(2, "rock"), "other")
         p.vote("apple:1", "other", 1)
-        p.wish_kind("other", "disco", "", "")
         p.join("other", "Lea", year, ["rock"])  # had mistyped the year
-        self.assertEqual((len(p.guests), p.known_as("other"), p.kinds[0]["guest"]), (before, "lea", "lea"))
+        self.assertEqual((len(p.guests), p.known_as("other")), (before, "lea"))
         self.assertEqual([(t["guest"], t["votes"]) for t in p.wishes], [("lea", ["lea"])] * 2)
         self.assertEqual(p.guests["lea"]["did"]["wishes"], 2)
         again = Party(FakeMusic(), FakeBrain(), rules())
@@ -1547,11 +1577,10 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.vote("apple:3", "lea", -1)
         p.ideas = [song(4, "rock", votes=0)]
         p.vote("apple:4", "lea", 1)
-        p.wish_kind("lea", "disco", "", "")
         tag = next(g["id"] for g in p.crowd() if g["name"] == "Lea")
         self.assertNotIn("lea", tag)
         p.remove_guest(tag)
-        self.assertEqual((set(p.guests), p.kinds, p.aliases), ({"tom"}, [], {}))
+        self.assertEqual((set(p.guests), p.aliases), ({"tom"}, {}))
         self.assertEqual([(t["uri"], t["guest"], t["votes"], t.get("downs", [])) for t in p.wishes], [("apple:2", None, ["tom"], []), ("apple:3", "tom", ["tom"], [])])
         self.assertEqual((ids(p.ideas), p.state()["current"]["wisher"]), ([4], ""))
         self.assertIsNone(p.state("lea")["profile"])  # the guest page asks for the name again

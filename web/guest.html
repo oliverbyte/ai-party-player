@@ -8,31 +8,36 @@
 <div class="page">
   <h1 id="hello">Make a wish</h1>
   <p class="dim" id="occasion"></p>
-  <p><button id="edit" hidden>Change my details</button></p>
-  <form id="join" hidden>
-    <p>Your name is shown with your wishes. Only the DJ sees your year of birth, your genres and how active you are.</p>
-    <label>Name<input id="name" maxlength="24" autocomplete="given-name" required></label>
-    <label style="display:block;margin:12px 0">Year of birth<input id="year" type="number" inputmode="numeric" min="1920" max="2023" placeholder="e.g. 1985" autocomplete="bday-year" required></label>
-    <fieldset><legend>I will surely dance to</legend><div id="dances" class="wrap"></div></fieldset>
-    <div class="line"><button class="main" id="send">Go</button><button type="button" id="cancel" hidden>Cancel</button></div>
-  </form>
-  <form id="search" hidden><div class="line">
-    <input id="q" type="search" placeholder="Song or artist" aria-label="Find a song" required><button class="main">Find</button>
-  </div></form>
-  <details id="kind" hidden><summary>No song in mind?</summary>
-    <form id="kinds"><p class="dim">Choose what you want to hear, and the Auto-DJ will bear it in mind for the next songs.</p>
-      <div class="props"><label>Genre<select name="genre"></select></label><label>Decade<select name="decade"></select></label><label>Language<select name="language"></select></label></div>
-      <button class="main">Wish</button></form>
-  </details>
-  <div id="msg" class="msg" role="status"></div>
-  <ul id="general"></ul>
-  <ul id="results"></ul>
-  <section id="party" hidden>
-    <section id="running" hidden><h2 id="running-title">Now playing</h2><ul id="playing"></ul></section>
+  <section class="panel" id="taste">
+    <div class="head"><h2>My taste</h2><button id="edit" hidden>Change</button></div>
+    <p id="about"></p>
+    <form id="join" hidden>
+      <p>Your name is shown with your wishes. Only the DJ sees your year of birth, your genres and how active you are.</p>
+      <label>Name<input id="name" maxlength="24" autocomplete="given-name" required></label>
+      <label style="display:block;margin:12px 0">Year of birth<input id="year" type="number" inputmode="numeric" min="1920" max="2023" placeholder="e.g. 1985" autocomplete="bday-year" required></label>
+      <fieldset><legend>I will surely dance to</legend><div id="dances" class="wrap"></div></fieldset>
+      <div class="line"><button class="main" id="send">Go</button><button type="button" id="cancel" hidden>Cancel</button></div>
+    </form>
+    <div id="msg" class="msg" role="status"></div>
+  </section>
+  <section class="panel" id="ask" hidden>
+    <h2>Wish for a song</h2>
+    <form id="search"><div class="line">
+      <input id="q" type="search" placeholder="Song or artist" aria-label="Find a song" required><button class="main">Find</button>
+    </div></form>
+    <details id="kind"><summary>No song in mind?</summary>
+      <form id="kinds"><p class="dim">Choose what you want to hear, then pick one of the matching songs.</p>
+        <div class="props"><label>Genre<select name="genre"></select></label><label>Decade<select name="decade"></select></label><label>Language<select name="language"></select></label></div>
+        <button class="main">Show songs</button></form>
+    </details>
+    <ul id="results"></ul>
+  </section>
+  <section class="panel" id="running" hidden><h2 id="running-title">Now playing</h2><ul id="playing"></ul></section>
+  <section class="panel" id="party" hidden>
     <h2>Up next</h2>
     <p class="dim">Vote on any song with ▲ or ▼. Many votes move a song and its genre forward, votes against move them back.</p>
     <ul id="upcoming"></ul>
-    <h2 id="later" hidden>Still waiting</h2>
+    <h3 id="later" hidden>Still waiting</h3>
     <ul id="waiting"></ul>
   </section>
 </div>
@@ -47,6 +52,7 @@ const wish = t => song(t, el('button', { className: 'main', textContent: say('Wi
   run(async () => {
     const r = await api('/api/wish', { uri: t.uri });
     $('results').replaceChildren();
+    $('kind').open = false;
     const s = await refresh();
     thank(s, { ...t, name: r.name || t.name }, coming(s, r.uri), r.voted ? say('Someone else wished for it too, so your vote gives it a push.') : say('Get the others onto the dance floor!'));
   }).finally(() => e.target.disabled = false);
@@ -81,19 +87,17 @@ function coming(s, uri) {
 
 function thank(s, t, ...lines) {
   const name = s.name, words = [say('Thank you, {name}!', { name }), say('Great choice, {name}!', { name }), say('You have good taste, {name}!', { name }), say('{name}, you make this party!', { name })];
-  cheer(words[Math.floor(Math.random() * words.length)], t, t && say('“{song}”', { song: t.name }), ...lines);
+  cheer(words[Math.floor(Math.random() * words.length)], t, say('“{song}”', { song: t.name }), ...lines);
 }
 
 /* Tells guests when a song they wished or voted for is next, and when it plays. */
-let playing, next, met;
+let playing, next;
 function announce(s) {
-  const own = t => t && (t.mine || t.voted), now = s.current?.uri, first = s.upcoming[0], done = s.kinds.filter(k => k.done);
+  const own = t => t && (t.mine || t.voted), now = s.current?.uri, first = s.upcoming[0];
   const fresh = playing !== undefined && now !== playing;
-  const kind = met && done.find(k => !met.includes(k.id));
   if (fresh && own(s.current)) cheer(say(s.current.mine ? 'Your song is playing now!' : 'A song you like is playing now!'), s.current, say('“{song}”', { song: s.current.name }), say('Off to the dance floor!'));
-  else if (kind) cheer(say('Your wish is playing now!'), s.current, kind.name, say('Off to the dance floor!'));
   else if (next !== undefined && first?.uri !== next && own(first) && $('thanks').hidden) cheer(say(first.mine ? 'Your song is next!' : 'A song you like is next!'), first, say('“{song}”', { song: first.name }), say('It starts at about {time}.', { time: clock(first.starts) }));
-  playing = now || ''; next = first?.uri || ''; met = done.map(k => k.id);
+  playing = now || ''; next = first?.uri || '';
 }
 
 /* Why the genre of a block is on, and why a song plays. */
@@ -139,19 +143,19 @@ async function refresh() {
   const form = editing || !s.name;
   $('join').hidden = !form;
   $('cancel').hidden = !editing;
-  $('edit').hidden = $('search').hidden = $('kind').hidden = $('results').hidden = $('general').hidden = $('party').hidden = form;
+  $('edit').hidden = $('about').hidden = $('ask').hidden = $('party').hidden = form;
+  // Messages appear where the guest is busy: below the form or above the songs found.
+  if (form !== $('taste').contains($('msg'))) form ? $('taste').append($('msg')) : $('results').before($('msg'));
+  $('about').textContent = (profile?.genres || []).map(g => GENRES[g]).filter(Boolean).join(', ') || say('No genres chosen yet');
   $('hello').textContent = s.name ? say('Hi {name}, what do you want to hear?', { name: s.name }) : say('Make a wish');
   $('occasion').textContent = s.title || s.occasion;
-  $('running').hidden = !s.current;
+  $('running').hidden = form || !s.current;
   $('running-title').textContent = s.paused ? say('Paused right now') : say('Now playing');
   update($('playing'), s.current, () => {
     if (!s.current) return [];
     const row = song({ ...s.current, why: [] });
     return [el('li', { className: 'block' }, ...heading(GENRES[s.current.genre], s.current.era)), whySong(row, s.current, ...(s.current.genre_why ? [{ label: say('Genre'), text: s.current.genre_why }] : []))];
   });
-  update($('general'), s.kinds, () => s.kinds.map(k => el('li', { className: k.done ? 'song met' : 'song' },
-    el('div', { className: 'text' }, el('b', { textContent: `${k.done ? '✓ ' : ''}${k.name}` }), el('span', { className: 'dim', textContent: k.status })),
-    el('button', { textContent: k.done ? 'OK' : say('Withdraw'), ariaLabel: say(k.done ? 'Hide {wish}' : 'Withdraw {wish}', { wish: k.name }), onclick: () => run(async () => { await api('/api/withdraw/kind', { id: k.id }); await refresh(); }) }))));
   // Start times move by the second, the minute is all that is shown.
   const list = s.upcoming.map(t => ({ ...t, starts: Math.round(t.starts / 60) * 60 }));
   update($('upcoming'), list, () => list.length ? blocks(list, planned, whyGenre) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);
@@ -166,10 +170,17 @@ $('dances').append(...Object.entries(await api('/api/dances')).map(([value, name
 for (const [name, choices] of Object.entries(await api('/api/kinds'))) $('kinds').elements[name].append(
   el('option', { value: '', textContent: say('Any') }), ...Object.entries(choices).map(([value, text]) => el('option', { value, textContent: text })));
 $('kinds').onsubmit = e => { e.preventDefault(); run(async () => {
-  await api('/api/wish/kind', Object.fromEntries(new FormData($('kinds'))));
-  $('kind').open = false; $('kinds').reset();
-  thank(await refresh(), null, say('The Auto-DJ will bear that in mind for the next songs.'), say('You will see here when your wish plays.'));
+  const button = $('kinds').querySelector('button');
+  button.disabled = true;
+  $('results').replaceChildren();
+  $('msg').textContent = say('Looking for matching songs …');
+  try {
+    const found = await api('/api/proposals?' + new URLSearchParams(new FormData($('kinds'))));
+    $('results').replaceChildren(...found.map(wish));
+    $('msg').textContent = found.length ? say('Pick one. “Show songs” again brings others.') : say('Nothing found');
+  } finally { button.disabled = false; }
 }); };
+$('edit').ariaLabel = say('Change my details');
 $('year').max = new Date().getFullYear() - 3;
 $('edit').onclick = () => run(() => edit(true));
 $('cancel').onclick = () => run(() => edit(false));

@@ -278,7 +278,7 @@ addEventListener('hashchange', () => { $('msg').textContent = ''; open(); });
 // --- the audience
 const ago = s => s < 3600 ? say('last here {n} min ago', { n: Math.max(Math.round(s / 60), 1) }) : say('last here {n} h ago', { n: Math.round(s / 3600) });
 const lang = document.documentElement.lang;
-const busy = g => g.wishes + g.kinds + g.ups + g.downs;
+const busy = g => g.wishes + g.ups + g.downs;
 const bars = (node, rows) => update(node, rows, () => rows.map(([label, n]) => {
   const bar = el('i');
   bar.style.width = `${n / Math.max(...rows.map(r => r[1])) * 100}%`;
@@ -291,7 +291,7 @@ async function audience() {
   $('crowd').hidden = !all.length;
   const born = all.map(g => g.year).filter(Boolean).sort((a, b) => a - b);
   const tiles = [[say('Guests'), all.length], [say('Active now'), all.filter(g => g.active).length], [say('Median year of birth'), born[born.length >> 1] ?? '–'],
-    [say('Wishes'), sum('wishes') + sum('kinds')], [say('Votes'), sum('ups') + sum('downs')]];
+    [say('Wishes'), sum('wishes')], [say('Votes'), sum('ups') + sum('downs')]];
   update($('tiles'), tiles, () => tiles.map(([label, value]) => el('div', {}, el('span', { className: 'dim', textContent: label }), el('b', { textContent: value }))));
   // Five years per bar, with the gaps in between.
   const years = [];
@@ -305,7 +305,7 @@ async function audience() {
   const people = all.sort(order[$('sort').value]).map(g => ({
     id: g.id, name: g.name, year: g.year, active: g.active, seen: g.active ? say('active now') : g.away === null ? say('not here for a while') : ago(g.away),
     genres: g.genres.map(x => GENRES[x] || x).join(', '),
-    did: busy(g) ? [g.wishes && many(g.wishes, '{n} song wish', '{n} song wishes') + (g.played ? ` (${say('{n} played', { n: g.played })})` : ''), g.kinds && many(g.kinds, '{n} general wish', '{n} general wishes'),
+    did: busy(g) ? [g.wishes && many(g.wishes, '{n} song wish', '{n} song wishes') + (g.played ? ` (${say('{n} played', { n: g.played })})` : ''),
       g.ups && many(g.ups, 'voted for {n} song', 'voted for {n} songs'), g.downs && many(g.downs, 'voted against {n} song', 'voted against {n} songs')].filter(Boolean).join(' · ') : say('No wishes or votes yet'),
   }));
   update($('people'), people, () => people.map(g => el('li', { className: 'person' },

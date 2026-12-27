@@ -233,6 +233,11 @@
     "params": {}
   },
   {
+    "kind": "order_banger",
+    "on": true,
+    "params": {}
+  },
+  {
     "kind": "order_votes",
     "on": true,
     "params": {}

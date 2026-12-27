@@ -4,11 +4,11 @@ import asyncio
 import contextlib
 import copy
 import hashlib
+import itertools
 import json
 import logging
 import random
 import re
-import secrets
 import time
 from collections import Counter
 
@@ -45,16 +45,15 @@ LATEST = 2010  # even for very young guests songs from this year on will do, els
 MODERN = 2005  # year from which on a new version of an old hit counts as modern
 LOOK_BACK = 24  # songs that count for the mix of decades
 EVERGREEN = 700_000  # popularity at Deezer from which a song of any age is still well known
-KIND = "kind:"  # marks the vote of a general wish
-KIND_SHOWN = 3600  # seconds a guest sees that a general wish was met
-POPULAR = 0.5  # a song this well known may be picked for a guest without asking the model
+PROPOSALS = 10  # songs shown to a guest who has none in mind
+PROPOSED = 600.0  # seconds until the model is asked for the same kind of songs again
 ACTIVE = 600  # seconds a guest counts as active after the page was last open, phones sleep in between
 STOCK = 12  # songs kept ready for when suggestions are late
 START_PATIENCE = 15.0  # how long the first song may wait for a proper suggestion
 SKIP_PATIENCE = 12.0  # how long a skip waits for songs of the genre the host chose
 SEASON = re.compile(
     r"christmas|xmas|weihnacht|ring out the bells|glöckchen|schneeflöck|santa|jingle|rudolph|let it snow|feliz navidad|"
-    r"driving home|sleigh|winter wonderland|mistletoe|holy night|stille nacht|drummer boy|frosty|noel|"
+    r"driving home|sleigh|winter wonderland|mistletoe|boy child|holy night|stille nacht|drummer boy|frosty|noel|"
     r"holly jolly|most wonderful time|advent|holiday", re.I)
 EXPIRED = (UserError, ClientError, TimeoutError)
 # Parts of a title that tell the version. Only what follows a dash or bracket counts, so that
@@ -149,9 +148,8 @@ class Party:
         self.forced: str | None = None  # genre the host chose for the next block
         self.chosen: str | None = None  # the same, until that block is over
         self.auto: tuple[str, dict | str] | None = None
-        self.kinds: list[dict] = []  # general wishes: genre, decade or language without a song
-        self.kind_pause: dict[str, float] = {}
-        self.serving: asyncio.Task | None = None
+        self.proposed: dict[tuple, tuple[float, list[dict]]] = {}  # songs looked up for a genre, decade and language, and when
+        self.proposing = asyncio.Lock()
         self.disliked: set[str] = set()  # titles the guests voted out
         self.order: list[str] = []  # how the host arranged the rest of the running block
         self.later: list[tuple[list[str], bool]] = []  # the same for later blocks, see Situation
@@ -197,7 +195,6 @@ class Party:
             old = json.loads(PARTY_FILE.read_text())
             if time.time() - old["at"] < EVENING:
                 self.guests, self.wishes = old["guests"], old["wishes"]
-                self.kinds = old.get("kinds", [])
                 self.current, self.count, self.goal = old["current"], old["count"], old.get("goal", 0)
                 self.disliked = set(old.get("disliked", []))
                 self.history = [t for t in old["history"] if time.time() - t["at"] < EVENING]
@@ -219,7 +216,7 @@ class Party:
 
     def save(self):
         data = {
-            "at": time.time(), "guests": self.guests, "aliases": self.aliases, "wishes": self.wishes, "kinds": self.kinds,
+            "at": time.time(), "guests": self.guests, "aliases": self.aliases, "wishes": self.wishes,
             "current": self.current, "count": self.count, "goal": self.goal, "history": self.history,
             "paused": self.paused, "position": self.elapsed(), "disliked": sorted(self.disliked),
         }  # fmt: skip
@@ -309,8 +306,6 @@ class Party:
             self.brain.rename_genre(key, like)
             for t in [*self.wishes, *self.history, *self.ideas, *self.spare, *([self.current] if self.current else [])]:
                 t["genre"] = like if t["genre"] == key else t["genre"]
-            for k in self.kinds:
-                k["genre"] = like if k["genre"] == key else k["genre"]
             for guest in self.guests.values():
                 guest["genres"] = list(dict.fromkeys(like if g == key else g for g in guest.get("genres", [])))
             self.forced = None if self.forced == key else self.forced
@@ -405,8 +400,6 @@ class Party:
                 t["guest"] = guest
             if guest in (t.get("votes") or []) or t.get("guest") == guest:
                 t["downs"] = [g for g in t.get("downs") or [] if g != guest]
-        for k in self.kinds:
-            k["guest"] = guest if k["guest"] == old else k["guest"]
         latest = max((gone, kept), key=lambda g: g.get("changed") or g.get("joined") or 0)  # the newest details count
         kept |= {k: latest[k] for k in ("name", "genres", "changed") if k in latest}
         did, more = kept.setdefault("did", {}), gone.get("did", {})
@@ -430,9 +423,6 @@ class Party:
         guest = next((k for k in self.guests if self._tag(k) == tag), None)
         if not guest:
             raise UserError("This guest is no longer there")
-        for k in [k for k in self.kinds if k["guest"] == guest]:
-            self.kinds.remove(k)
-            self._release(k)
         for t in self._tracks():
             wished = votes(t) > 0
             for key in ("votes", "downs"):
@@ -454,11 +444,10 @@ class Party:
     def new_event(self):
         """Forget guests, wishes, votes and history. The current song plays on."""
         self.guests, self.aliases, self.seen, self.disliked = {}, {}, {}, set()
-        self.wishes, self.kinds, self.history = [], [], []
+        self.wishes, self.history = [], []
         self.order, self.later, self.forced, self.chosen, self.skipped = [], [], None, None, {}
         if self.current:
             self.current = self.current | {"guest": None, "by": "", "votes": [], "downs": []}
-            self.current.pop("asked", None)
         self.forget_ideas()
         self._count_guests()
         self.save()
@@ -473,7 +462,6 @@ class Party:
             if "did" not in guest:
                 guest["did"] = {
                     "wishes": sum(t.get("guest") == key for t in tracks),
-                    "kinds": sum(k["guest"] == key for k in self.kinds),
                     "ups": sum(key in (t.get("votes") or []) and t.get("guest") != key for t in tracks),
                     "downs": sum(key in (t.get("downs") or []) for t in tracks),
                 }
@@ -499,7 +487,7 @@ class Party:
                 "active": self.seen.get(key, since - 1) >= since,
                 "away": round(now - g["here"]) if g.get("here") else None,
                 "played": played[key],
-            } | {k: g.get("did", {}).get(k, 0) for k in ("wishes", "kinds", "ups", "downs")}
+            } | {k: g.get("did", {}).get(k, 0) for k in ("wishes", "ups", "downs")}
             for key, g in self.guests.items()
         ]  # fmt: skip
 
@@ -762,8 +750,7 @@ class Party:
                 raise UserError("This title has already played today")
             if guest:
                 limit = (self.rules.get("guest_max") or {"n": 1000})["n"]
-                general = sum(k["guest"] == guest and not k["done"] for k in self.kinds)
-                if general + sum(t["guest"] == guest for t in self.wishes) >= limit:
+                if sum(t["guest"] == guest for t in self.wishes) >= limit:
                     raise UserError("More than {n} open wishes are not possible, wait a moment", n=limit)
                 wait = (self.rules.get("guest_wait") or {"minutes": 0})["minutes"]
                 left = who["last"] + wait * 60 - time.time()
@@ -794,146 +781,76 @@ class Party:
         self.save()
         return {"uri": track["uri"], "name": track["name"], "genre": genre, "opens": self.rules.opens(genre)}
 
-    def wish_kind(self, guest: str, genre: str, decade: str, language: str):
-        """A guest names only genre, decade or language. That guides the Auto-DJ, which picks a song on its own."""
-        who = self._guest(guest)
+    async def propose(self, guest: str | None, genre: str, decade: str, language: str) -> list[dict]:
+        """Well-known songs of a genre, decade or language for a guest who has none in mind. Not the same ones every time."""
         if genre and (genre not in GENRE_NAMES or genre in NOT_DANCED) or decade not in DECADES or language not in LANGUAGES:
             raise UserError("That is not one of the choices")
         if not (genre or decade or language):
             raise UserError("Choose at least a genre, decade or language")
         if genre and self.rules.blocked(genre):
             raise UserError("{genre} is blocked today", genre=T(GENRE_NAMES[genre]))
-        mine = [k for k in self.kinds if k["guest"] == guest and not k["done"]]
-        if any((k["genre"], k["decade"], k["language"]) == (genre, decade, language) for k in mine):
-            raise UserError("You have already wished for that")
-        limit = (self.rules.get("guest_max") or {"n": 1000})["n"]
-        if len(mine) + sum(t["guest"] == guest for t in self.wishes) >= limit:
-            raise UserError("More than {n} open wishes are not possible, wait a moment", n=limit)
-        self.kinds.append({
-            "id": secrets.token_hex(4), "guest": guest, "by": who["name"], "at": time.time(),
-            "genre": genre, "decade": decade, "language": language, "avoid": [], "done": "", "tries": 0,
-        })  # fmt: skip
-        self._did(guest, "kinds")
-        self.save()
+        era = decade, language
+        used = self._played() | {title_key(t["name"]) for t in self.wishes if guest in t["votes"]}
+        # Without a genre those the guest dances to come first, then all others that may play now.
+        fitting = [g for g in GENRE_NAMES if g not in NOT_DANCED and self.rules.allowed(g) and self.rules.suits_phase(g)]
+        likes = self.guests.get(guest, {}).get("genres") or []
+        first = [genre] if genre else [g for g in likes if g in fitting] or likes or fitting
 
-    def withdraw_kind(self, guest: str, key: str):
-        kind = next((k for k in self.kinds if k["id"] == key and k["guest"] == guest), None)
-        if not kind:
-            raise UserError("This wish no longer exists")
-        self.kinds.remove(kind)
-        self._did(guest, "kinds", -(not kind["done"]))
-        self._release(kind)
-        self.save()
+        def known() -> list[dict]:
+            """The best of all songs known so far, those of the first genres ahead."""
+            songs = {}
+            for t in self.proposed.get((genre, *era), (0, []))[1] + self.ideas + self.spare + self.music.hits():
+                key, kind = title_key(t["name"]), self.brain.genres.get(t["uri"], t.get("genre", "other"))
+                mine = next((g for g in (first if genre else first + fitting) if close(kind, g)), None)
+                if mine and key not in used | songs.keys() and self._welcome(t) and self._usable(t) and self._suits(t, mine, era):
+                    songs[key] = dict(t) | {"genre": mine}
+            best, seen, again = self._best_known(list(songs.values())), set(), {}
+            for t in best:  # every artist once before anybody comes a second time
+                again[t["uri"]] = bool(artist_names(t) & seen)
+                seen |= artist_names(t)
+            return sorted(best, key=lambda t: (t["genre"] not in first, again[t["uri"]]))
 
-    def _release(self, kind: dict):
-        """The song picked for this wish is no longer needed for it, votes of guests keep it."""
-        for t in [t for t in self.wishes if t.get("kind") == kind["id"]]:
-            t["votes"] = [v for v in t["votes"] if v != KIND + kind["id"]]
-            t.pop("kind")
-            t.pop("asked", None)
-            if not t["votes"]:
-                self.wishes = [w for w in self.wishes if w is not t]
-                self.ideas.append(t)
+        songs = known()
+        if len(songs) < PROPOSALS * 2:
+            async with self.proposing:  # one after the other, the next guest may want the same
+                if time.monotonic() - self.proposed.get((genre, *era), (-PROPOSED, []))[0] >= PROPOSED:
+                    found: list[dict] = []
+                    self.proposed[genre, *era] = time.monotonic(), found
+                    try:
+                        found += await self._from_playlists(genre, era, used)
+                        if len(known()) < PROPOSALS // 2:
+                            for g in random.sample(first, min(len(first), 2)):
+                                ideas = await self.brain.suggest(g, self.history[-60:], None, None, False, *era)
+                                found += await self._check(ideas, g, set(used), patient=False, era=era, genres=None if genre else fitting)
+                    except EXPIRED as e:
+                        log.warning("Songs to choose from: %s", e or type(e).__name__)
+                        self.proposed[genre, *era] = -PROPOSED, found  # try again next time
+                        if not known():
+                            raise UserError("Nothing can be found right now, please try again in a minute") from e
+                songs = known()
+        top = songs[: PROPOSALS * 3]
+        return [top[i] for i in sorted(random.sample(range(len(top)), min(PROPOSALS, len(top))))]
 
-    def _fulfil(self, track: dict):
-        """Tick off the general wishes that this song meets, whoever asked for it."""
-        for k in self.kinds:
-            if k["done"] or track.get("kind") != k["id"] and not (
-                (not k["genre"] or track["genre"] == k["genre"])
-                and (not k["decade"] or self.brain.decade_of(track) == k["decade"])
-                and (not k["language"] or self.brain.speaks(track, k["language"]))
-            ):
-                continue
-            k["done"], k["at"] = T("“{song}” by {artist}", song=track["name"], artist=track["artists"]), time.time()
-            self._release(k)
-
-    async def _serve_kinds(self):
-        """Pick a song for each general wish. It counts like a wish, but the guest is not told which one it is."""
-        self.kinds = [k for k in self.kinds if not k["done"] or time.time() - k["at"] < KIND_SHOWN]
-        planned = {t.get("kind") for t in self.wishes}
-        for k in self.kinds:
-            if k["done"] or k["id"] in planned or k["tries"] >= 5 or time.monotonic() < self.kind_pause.get(k["id"], 0):
-                continue
-            track = None
-            try:
-                track = await self._pick_kind(k)
-            except UserError as e:
-                log.warning("General wish: %s", e)
-            if k not in self.kinds or k["done"]:
-                continue  # withdrawn or met in the meantime
-            if not track or title_key(track["name"]) in {title_key(t["name"]) for t in self.wishes} | self._played():
-                k["tries"] += 1
-                self.kind_pause[k["id"]] = time.monotonic() + IDEAS_PAUSE
-                continue
-            title = title_key(track["name"])
-            self.ideas = [t for t in self.ideas if title_key(t["name"]) != title]
-            self.spare = [t for t in self.spare if title_key(t["name"]) != title]
-            self.wishes.append({n: v for n, v in track.items() if n not in ("why", "place", "pos", "of", "hint")} | {
-                "guest": None, "by": "", "votes": [KIND + k["id"]], "downs": [], "at": k["at"],
-                "kind": k["id"], "wisher": k["by"], "asked": T("{name} wishes for {kind}", name=k["by"], kind=self._kind_name(k)),
-            })  # fmt: skip
-            self.save()
-
-    @staticmethod
-    def _kind_name(k: dict) -> dict:
-        names = GENRE_NAMES.get(k["genre"]), k["decade"] and DECADES[k["decade"]], k["language"] and LANGUAGES[k["language"]][0]
-        return join([T(n) for n in names if n])
-
-    def _kinds_of(self, guest: str | None) -> list[dict]:
-        """The general wishes of a guest and what became of them, without naming a song that is still to come."""
-        planned = {t.get("kind"): t for t in self.wishes}
-        out = []
-        for k in self.kinds:
-            if k["guest"] != guest:
-                continue
-            if k["done"]:
-                status = T("Was considered and played: {song}", song=k["done"])
-            elif k["id"] in planned:
-                genre = planned[k["id"]]["genre"]
-                waits = self.rules.opens(genre) or self.rules.off_phase(genre)
-                status = T("Waits for a suitable phase of the party" if waits else "The Auto-DJ has planned it")
-            else:
-                status = T("The Auto-DJ cannot find anything for it right now" if k["tries"] >= 5 else "The Auto-DJ considers it in its choice")
-            out.append({"id": k["id"], "name": self._kind_name(k), "status": status, "done": bool(k["done"])})
-        return out
-
-    async def _pick_kind(self, k: dict) -> dict | None:
-        """A popular song of this kind that is not planned yet: one we know, else one the model suggests."""
-        genre, era = k["genre"], (k["decade"], k["language"])
-        used = self._played() | self.disliked | {title_key(t["name"]) for t in self.wishes} | set(k["avoid"])
-        likes = self.guests.get(k["guest"], {}).get("genres") or ["pop"]
-
-        def fitting(songs: list[dict], genres: list[str]) -> list[dict]:
-            known = {title_key(t["name"]): t for t in reversed(songs)}
-            out = []
-            for key, t in known.items():
-                kind = self.brain.genres.get(t["uri"], t.get("genre", "other"))
-                mine = next((g for g in genres if close(kind, g)), None)
-                if mine and key not in used and self._welcome(t) and self._usable(t) and self._suits(t, mine, era):
-                    out.append(dict(t) | {"genre": mine})
-            return self._best_known(out)
-
-        # Without a genre those come first that the guest dances to. What matters is decade and language, so any
-        # other genre that may play now is fine as well.
-        anything = [g for g in GENRE_NAMES if g not in NOT_DANCED and self.rules.allowed(g) and self.rules.suits_phase(g)]
-        genres = [genre] if genre else [g for g in likes if self.rules.allowed(g) and self.rules.suits_phase(g)] or likes
-        songs = self.ideas + self.spare + self.music.hits()
-        stock = fitting(songs, genres if genre else anything)[:8]
-        await self.brain.add_tempo(stock)  # tells the mood as well
-        stock = [t for t in stock if self._suits(t, t["genre"], era)]
-        good = [t for t in stock if self.brain.fame(t) >= POPULAR]
-        good = [t for t in good if t["genre"] in genres] or good
-        if good:
-            return random.choice(good[:5])  # not the same song for everybody
-        for g in random.sample(genres, min(len(genres), 2)):
-            recent = self.history[-60:] + self.wishes
-            ideas = await self.brain.suggest(g, recent, None, None, False, *era)
-            ideas.sort(key=self._idea_fame, reverse=True)
-            while ideas:
-                some, ideas = ideas[:3], ideas[3:]
-                if found := await self._check(some, g, set(used), patient=False, era=era, genres=None if genre else anything):
-                    return self._best_known(found)[0]
-        return stock[0] if stock else None
+    async def _from_playlists(self, genre: str, era: tuple[str, str], used: set[str]) -> list[dict]:
+        """Songs of public playlists for a genre, decade and language."""
+        decade, language = era
+        local = self.brain.country in GERMAN_SPEAKING
+        name = GENRE_NAMES[genre].split(" & ")[0] if genre else ""
+        when = decade[2:] + ("er" if local else "s") if decade else ""
+        sung = {"de": "Deutsch" if local else "German", "int": "International"}.get(language, "")
+        queries = [" ".join(filter(None, words)) for words in ((when, name or "Party Hits", sung), (when, name or "Hits"), (name or "Party", sung))]
+        songs = {}
+        for t in await self.music.playlists(list(dict.fromkeys(queries)), name, decade[2:]):
+            if title_key(t["name"]) not in used and self._welcome(t) and self._usable(t):
+                songs.setdefault(title_key(t["name"]), t)
+        # A later year may be that of a compilation, an earlier one is right.
+        years = {k: int(t["year"]) if (t.get("year") or "").isdigit() else 9999 for k, t in songs.items()}
+        first = int(decade or 0)
+        good = sorted((k for k in songs if years[k] >= first), key=lambda k: bool(decade) and years[k] >= first + 10)
+        found = [dict(songs[k]) for k in good[:60]]
+        kinds = await asyncio.gather(*(self.brain.classify(found[i : i + 20]) for i in range(0, len(found), 20)))
+        found = [t | {"genre": g} for t, g in zip(found, itertools.chain(*kinds), strict=True)]
+        return [t for t in found if (not genre or close(t["genre"], genre)) and self._suits(t, genre, era)]
 
     def _idea_fame(self, idea: dict) -> float:
         year = idea.get("year")
@@ -977,26 +894,15 @@ class Party:
             self.wishes = [t for t in self.wishes if t is not track]
             self.ideas.insert(0, track)
         limit = self.rules.get("vote_out")
-        real = [g for g in ups if not g.startswith(KIND)]
-        if limit and not real and len(downs) >= limit["n"] and uri not in self._arranged():
-            self._avoid(track)
+        if limit and not ups and len(downs) >= limit["n"] and uri not in self._arranged():
             self.disliked.add(title_key(track["name"]))
             self.ideas = [t for t in self.ideas if t is not track]
             self.spare = [t for t in self.spare if t is not track]
         self.save()
 
-    def _avoid(self, track: dict):
-        """Pick another song for the general wish this one was meant for."""
-        for k in self.kinds:
-            if track.get("kind") == k["id"]:
-                k["avoid"].append(title_key(track["name"]))
-                self.wishes = [t for t in self.wishes if t is not track]
-
     def remove(self, uri: str, guest: str | None = None):
         """Withdraw a wish. The host may remove any song that is planned."""
         rest = self.rest_of_block()
-        for t in [t for t in self.wishes if t["uri"] == uri and not guest]:
-            self._avoid(t)
         if guest:
             self._did(guest, "wishes", -sum(t["uri"] == uri and t["guest"] == guest for t in self.wishes))
         self.wishes = [t for t in self.wishes if t["uri"] != uri or (guest and t["guest"] != guest)]
@@ -1215,7 +1121,6 @@ class Party:
         if same and not opening:
             opening, after = self.current.get("opening"), self.current.get("after")
         self.current = track | {"started": time.time(), "opening": opening or "", "after": after}
-        self._fulfil(self.current)
         title = title_key(track["name"])
         self.wishes = [t for t in self.wishes if title_key(t["name"]) != title]
         self.ideas = [t for t in self.ideas if title_key(t["name"]) != title]
@@ -1460,8 +1365,6 @@ class Party:
             await asyncio.sleep(TICK)
             if not self.counting or self.counting.done():
                 self.counting = asyncio.create_task(self._count_hits())
-            if self.kinds and (not self.serving or self.serving.done()):
-                self.serving = asyncio.create_task(self._serve())
             if not self.regarding or self.regarding.done():
                 self.regarding = asyncio.create_task(self._regard_guests())
             try:
@@ -1476,14 +1379,6 @@ class Party:
             await self.brain.hits.refresh(self.brain.country)
         except Exception:
             log.exception("Party playlists")
-
-    async def _serve(self):
-        try:
-            await self._serve_kinds()
-        except EXPIRED as e:
-            log.warning("General wishes: %s", e or type(e).__name__)
-        except Exception:
-            log.exception("General wishes")
 
     async def _regard_guests(self):
         """New guests change what suits the party, also for songs and genres planned already."""
@@ -1862,7 +1757,8 @@ class Party:
     ) -> list[dict]:  # fmt: skip
         """The ideas as real songs, without those that are wrong, used or of another genre."""
         found = []
-        stars = set().union(*map(artist_names, self.ideas + self.wishes + self.history[-12:]))
+        # A guest who chooses from the songs may well pick an artist the Auto-DJ has in store.
+        stars = set() if era else set().union(*map(artist_names, self.ideas + self.wishes + self.history[-12:]))
         for idea in ideas:
             artist, title = str(idea.get("artist") or ""), str(idea.get("title") or "")
             if not artist or not title:
@@ -2019,9 +1915,8 @@ class Party:
     def _fans(self, track: dict) -> dict:
         """The guest who wished for the song and those who voted for it. The host is not one of them."""
         first = track.get("guest")
-        wisher = track.get("by") if first else track.get("wisher")  # the latter with a general wish
         likers = [self.guests[g]["name"] for g in track.get("votes") or [] if g != first and g in self.guests]
-        return {"wisher": wisher or "", "likers": likers if first else [n for n in likers if n != wisher]}
+        return {"wisher": first and track.get("by") or "", "likers": likers}
 
     def active(self) -> int:
         """Guests who have the guest page open or had it open a moment ago."""
@@ -2074,7 +1969,7 @@ class Party:
         planned = {t["uri"] for t in plan}
         waiting = []
         for t in sorted(self.wishes, key=rank):
-            if t["uri"] not in planned and not t.get("kind"):
+            if t["uri"] not in planned:
                 opens = self.rules.opens(t["genre"])
                 current = self.current and self.current["genre"]
                 why = T(
@@ -2123,7 +2018,6 @@ class Party:
             "missing": max(self.goal - self.count - len(self.rest_of_block()), 0) if self.current else 0,  # songs the host wants in addition
             "upcoming": upcoming,
             "waiting": waiting,
-            "kinds": self._kinds_of(guest) if guest else [],
             "guests": len(self.guests),
             "active": self.active(),
             # Without genres the guest is asked again.
