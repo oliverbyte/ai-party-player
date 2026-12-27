@@ -176,7 +176,10 @@ class Party:
 
     def _read(self):
         with contextlib.suppress(OSError, ValueError, UserError, AttributeError):
-            self.settings |= check_settings(json.loads(SETTINGS_FILE.read_text()))
+            stored = json.loads(SETTINGS_FILE.read_text())
+            if stored.get("phase") not in PHASES:  # some phases no longer exist
+                stored["phase"] = ""
+            self.settings |= check_settings(stored)
         self._apply()
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
             old = json.loads(PARTY_FILE.read_text())

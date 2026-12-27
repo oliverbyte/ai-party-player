@@ -180,9 +180,9 @@ such a block every now and then.
 
 Each of these can be set or left on "Automatic", then the Auto-DJ decides.
 
-- **Phase:** guests arriving, dinner, dance of honour, couples dancing, full party, last songs and
+- **Phase:** guests arriving, dance of honour, couples dancing, full party, last songs and
   more. It limits the genres. Wishes that do not fit wait for a suitable phase.
-- **Phase and genre:** 19 phases from arrival to the last goodbye and 31 genres. The Auto-DJ plays special ones such as
+- **Phase and genre:** 13 phases from arrival to the last goodbye and 31 genres. The Auto-DJ plays special ones such as
   children's songs, waltz, country or classical music only if the phase asks for them or guests like them.
 - **Own genres:** the area "Genres" adds, changes, switches off and deletes genres. The name is enough, the model
   fills in the description, the most similar built-in genre, the decades and example songs, all of which can be

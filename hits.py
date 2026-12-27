@@ -35,12 +35,12 @@ MOMENTS = {  # what to count separately: the phases of the party and what to sea
          "90s Party", "2000s Party", "Dance Floor Fillers", "Sing Along Party", "Party Rock"],
     ),
     "honour": (
-        ("honour", "ceremony", "slow"),
+        ("honour", "slow"),
         ["Hochzeitstanz", "Eröffnungstanz", "Hochzeit Trauung", "Kuschelrock", "First Dance Wedding"],
         ["First Dance Wedding", "Wedding Ceremony", "Slow Dance", "Love Songs Wedding"],
     ),
     "quiet": (
-        ("arrival", "reception", "coffee", "dinner", "programme", "breather", "outro"),
+        ("arrival", "breather", "outro"),
         ["Sektempfang", "Hochzeit Dinner", "Dinner Musik", "Hintergrundmusik", "Lounge Musik", "Gute Laune entspannt"],
         ["Cocktail Hour Wedding", "Dinner Party", "Dinner Music", "Background Music", "Feel Good Chill"],
     ),
