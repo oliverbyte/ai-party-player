@@ -1246,6 +1246,20 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         await p.jump("apple:21")  # pressed twice
         self.assertEqual(p.serial, serial)
 
+    async def test_jump_keeps_the_block_of_an_unusual_genre_the_host_chose(self):
+        p = self.party
+        await self.online()
+        await p.configure({"phase": "slow"})
+        p.rules.phase = "slow"
+        await p.wish(song(1, "soul", bpm=80))
+        await p.tick()
+        self.assertFalse(p.rules.allowed("metal"))
+        p.change_genre("metal")
+        p.ideas = [song(i, "metal", 100 + i, 0) for i in (2, 3, 4, 5)]
+        p.reorder(["apple:4", "apple:2", "apple:5", "apple:3"])
+        await p.jump("apple:4")
+        self.assertEqual((p.current["uri"], ids(p.rest_of_block()), p.forced), ("apple:4", [2, 5, 3], None))
+
     async def test_only_the_secret_address_opens_the_party(self):
         from aiohttp import DummyCookieJar
         from aiohttp.test_utils import TestClient, TestServer

@@ -1180,7 +1180,8 @@ class Party:
             first = None
         if not first:
             raise UserError("The plan has just changed, please try again")
-        self.forced = None  # the host has changed their mind
+        if self.forced != first["genre"]:  # else the choice still counts, the rest of the block may depend on it
+            self.forced = None  # the host has changed their mind
         opening = T("The DJ jumped straight to {genre}", genre=T(GENRE_NAMES[first["genre"]]))
         await self._start(first | {"opening": opening, "after": self.current and self.current["genre"], "why": [opening, *first["why"][1:]]})
 

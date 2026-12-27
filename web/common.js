@@ -63,12 +63,20 @@ export const reasons = (key, facts) => el('details', { className: 'reasons', ope
   el('dl', { className: 'facts' }, ...(facts || []).flatMap(f => [el('dt', { textContent: f.label }), el('dd', { textContent: f.text })])));
 
 /* The planned songs under a heading per genre block, each made by show(track). note(track) adds to the heading. */
+/* The decades of some songs, from the oldest to the latest: "90s" or "90s – 2010s". */
+export function span(tracks) {
+  const year = d => parseInt(d) + (parseInt(d) < 100 ? 1900 : 0);
+  const all = [...new Set(tracks.map(t => t.decade).filter(Boolean))].sort((a, b) => year(a) - year(b));
+  return all.length > 1 ? `${all[0]} – ${all.at(-1)}` : all[0] || '';
+}
 export function blocks(tracks, show, note = () => null) {
   const out = [];
   let genre = null;
   tracks.forEach((t, i) => {
     if (i === 0 || t.genre !== genre || t.pos === 1) {
-      out.push(el('li', { className: 'block', textContent: t.pos > 1 ? say('{genre} (goes on)', { genre: GENRES[t.genre] }) : GENRES[t.genre] }));
+      const end = tracks.findIndex((x, j) => j > i && (x.genre !== t.genre || x.pos === 1));
+      const name = t.pos > 1 ? say('{genre} (goes on)', { genre: GENRES[t.genre] }) : GENRES[t.genre];
+      out.push(el('li', { className: 'block', textContent: [name, span(tracks.slice(i, end < 0 ? undefined : end))].filter(Boolean).join(' · ') }));
       const more = note(t);
       if (more) out.at(-1).append(more);
     }
