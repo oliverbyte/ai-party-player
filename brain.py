@@ -379,7 +379,7 @@ class Brain:
         else:
             taste = (
                 "They like variety: well-known hits of every decade suit, older than they are as well as brand-new, "
-                "if people still play them at parties. Unknown songs, styles only a much older generation dances to and the wrong mood do not."
+                "if people still play them at parties. Today's big hits suit every age, also if nobody is that young. Unknown songs, styles only a much older generation dances to and the wrong mood do not."
             )
         answer = await self.ask(
             f"You check the song list of a DJ at a private party in {self.land()}."

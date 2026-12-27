@@ -4,6 +4,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Make a wish</title>
 <link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="/web/icon-192.png">
+<meta name="theme-color" content="#131114">
 <link rel="stylesheet" href="/web/style.css">
 <nav class="places" hidden></nav>
 <div class="page">
@@ -13,6 +16,7 @@
   <section class="panel" id="taste">
     <div class="head"><h2>My taste</h2><button id="edit" hidden>Change</button></div>
     <p id="about"></p>
+    <div id="bell" hidden><button id="ring"></button><p class="dim" id="bell-about"></p></div>
     <form id="join" hidden>
       <p>Your name is shown with your wishes. Only the DJ sees your year of birth, your genres and how active you are.</p>
       <label>Name<input id="name" maxlength="24" autocomplete="given-name" required></label>
@@ -70,14 +74,17 @@ const wish = t => song(t, el('button', { className: 'main', textContent: say('Wi
 
 /* A card that thanks the guest or announces the song, with a little confetti. It goes away on its own or with a tap anywhere. */
 let hiding;
+const ASK = Symbol('with the offer of a notification');
 function cheer(title, t, ...lines) {
+  const offer = lines[0] === ASK && lines.shift();
   const card = $('thanks'), colors = ['#ffb454', '#ff5d8f', '#5dd6ff', '#8bf09a', '#c79bff'];
   const confetti = Array.from({ length: 18 }, (_, i) => {
     const bit = el('i', { ariaHidden: 'true' });
     bit.style.cssText = `left:${4 + i * 5.4}%;background:${colors[i % 5]};--x:${Math.round(Math.random() * 80 - 40)}px;--y:${-60 - Math.round(Math.random() * 110)}px;animation-delay:${Math.round(Math.random() * 180)}ms`;
     return bit;
   });
-  card.replaceChildren(...confetti, t?.cover ? el('img', { src: t.cover, alt: '' }) : '', el('div', {}, el('b', { textContent: title }), ...lines.filter(Boolean).map(text => el('p', { textContent: text }))),
+  card.replaceChildren(...confetti, t?.cover ? el('img', { src: t.cover, alt: '' }) : '', el('div', {}, el('b', { textContent: title }), ...lines.filter(Boolean).map(text => el('p', { textContent: text })),
+    offer && can === 'ask' && el('button', { className: 'main offer', textContent: say('Tell me when it plays'), onclick: () => { card.hidden = true; run(() => ring(true)); } })),
     el('button', { className: 'close', textContent: '✕', ariaLabel: say('Close'), onclick: () => card.hidden = true }));
   card.hidden = false;
   card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; // pops up again for the next one
@@ -85,7 +92,7 @@ function cheer(title, t, ...lines) {
   hiding = setTimeout(() => card.hidden = true, 8000);
 }
 // A tap anywhere closes it, scrolling does not.
-addEventListener('pointerup', () => $('thanks').hidden = true);
+addEventListener('pointerup', e => { if (!e.target.closest?.('.offer')) $('thanks').hidden = true; });
 
 /* When a song will play, as far as the plan knows. */
 function coming(s, uri) {
@@ -97,12 +104,13 @@ function coming(s, uri) {
 
 function thank(s, t, ...lines) {
   const name = s.name, words = [say('Thank you, {name}!', { name }), say('Great choice, {name}!', { name }), say('You have good taste, {name}!', { name }), say('{name}, you make this party!', { name })];
-  cheer(words[Math.floor(Math.random() * words.length)], t, say('“{song}”', { song: t.name }), ...lines);
+  cheer(words[Math.floor(Math.random() * words.length)], t, ASK, say('“{song}”', { song: t.name }), ...lines);
 }
 
 /* Tells guests when a song they wished or voted for is next, and when it plays. */
 let playing, next;
 function announce(s) {
+  if (document.hidden) { playing = s.current?.uri || ''; next = s.upcoming[0]?.uri || ''; return; } // comes as a notification
   const own = t => t && (t.mine || t.voted), now = s.current?.uri, first = s.upcoming[0];
   const fresh = playing !== undefined && now !== playing;
   if (fresh && own(s.current)) cheer(say(s.current.mine ? 'Your song is playing now!' : 'A song you like is playing now!'), s.current, say('“{song}”', { song: s.current.name }), say('Off to the dance floor!'));
@@ -159,7 +167,64 @@ function navigate() {
   });
 }
 
-let profile = null, editing = false;
+/* Notifications on phones: the news of the card above, also while the page is closed. */
+const phone = matchMedia('(pointer: coarse)').matches, apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+const able = isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let worker, can = ''; // 'ask', 'on', 'off' (allowed, but not wanted), 'denied', 'install' (iPhones only allow it on the home screen) or nothing
+async function subscription() {
+  worker ??= await navigator.serviceWorker.register('/sw.js');
+  return worker.pushManager.getSubscription();
+}
+function bell() {
+  const texts = {
+    ask: [say('Tell me when my song plays'), say('You get a notification on your phone, even if this page is closed.')],
+    off: [say('Tell me when my song plays'), say('You get a notification on your phone, even if this page is closed.')],
+    on: [say('Turn off notifications'), say('Your phone tells you when your song is next.')],
+    denied: ['', say('Notifications are blocked. You can allow them in the settings of your browser.')],
+    install: ['', say('Shall your iPhone tell you when your song plays? Tap Share, then “Add to Home Screen”, open the party there and sign in with the same name and year of birth.')],
+  }[can];
+  $('bell').hidden = !texts;
+  if (texts) [$('ring').textContent, $('bell-about').textContent] = texts;
+  $('ring').hidden = !texts?.[0];
+}
+async function ring(on) {
+  if (on) {
+    const allowed = await Notification.requestPermission(); // first of all, iPhones want it right after the tap
+    if (allowed === 'granted') {
+      await subscription();
+      if (!worker.active) await new Promise(done => (worker.installing || worker.waiting).addEventListener('statechange', e => e.target.state === 'activated' && done()));
+      $('msg').textContent = say('One moment …'); // the first time can take half a minute
+      const { key } = await api('/api/push');
+      const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const late = new Promise((_, no) => setTimeout(no, 60000));
+      const sub = await Promise.race([worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }), late])
+        .catch(() => { throw new Error(say('Your browser does not allow notifications here.')); });
+      await api('/api/push', sub.toJSON());
+      $('msg').textContent = '';
+    }
+    can = { granted: 'on', denied: 'denied' }[allowed] || 'ask';
+  } else {
+    const sub = await subscription();
+    if (sub) { await api('/api/push', { ...sub.toJSON(), off: true }); await sub.unsubscribe(); }
+    can = 'off';
+  }
+  bell();
+}
+$('ring').onclick = () => { $('ring').disabled = true; run(() => ring(can !== 'on')).finally(() => $('ring').disabled = false); };
+async function checkBell() {
+  if (!phone) return;
+  if (!able) can = apple && isSecureContext && !navigator.standalone ? 'install' : '';
+  else if (Notification.permission === 'granted') {
+    const sub = await subscription();
+    if (sub) await api('/api/push', sub.toJSON()); // also after signing up again
+    can = sub ? 'on' : 'off';
+  } else can = Notification.permission === 'denied' ? 'denied' : 'ask';
+  bell();
+}
+// At once, so that the news come to the phone from now on.
+document.addEventListener('visibilitychange', () => refresh().catch(() => {}));
+
+let profile = null, editing = false, checked = false;
 
 /* Shows the sign-up form again, filled with what the guest entered before. */
 function edit(on) {
@@ -175,12 +240,13 @@ function edit(on) {
 }
 
 async function refresh() {
-  const s = await getState();
+  const s = await getState(document.hidden ? '?hidden' : '');
   profile = s.profile;
   const form = editing || !s.name;
   $('join').hidden = !form;
   $('cancel').hidden = !editing;
   $('edit').hidden = $('about').hidden = $('ask').hidden = $('party').hidden = form;
+  if (form) $('bell').hidden = true;
   // Messages appear where the guest is busy: below the form or above the songs found.
   if (form !== $('taste').contains($('msg'))) form ? $('taste').append($('msg')) : $('results').before($('msg'));
   $('about').textContent = (profile?.genres || []).map(g => GENRES[g]).filter(Boolean).join(', ') || say('No genres chosen yet');
@@ -202,6 +268,8 @@ async function refresh() {
   update($('waiting'), s.waiting, () => s.waiting.map(planned));
   document.querySelector('.places').hidden = form;
   navigate();
+  if (!form && !checked) { checked = true; checkBell().catch(() => {}); }
+  if (form) checked = false;
   if (!form) announce(s);
   return s;
 }

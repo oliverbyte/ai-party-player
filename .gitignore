@@ -5,6 +5,7 @@ __pycache__/
 archive/
 .admin-key
 .event-key
+.push-key
 .guests.json
 .genres.json
 .party-hits.json

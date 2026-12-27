@@ -16,8 +16,9 @@ from dataclasses import dataclass, field
 from aiohttp import ClientError
 
 import genres
+import push
 from brain import BIRTH_YEARS, IDEAS, MOODS, Brain
-from lang import N, T, join, original, sentences, spellings, tell, word
+from lang import N, T, join, original, sentences, speak, spellings, tell, word
 from music import MARKET, ROOT, Music, UserError, artist_names, song_key, title_key
 from plan import Need, Situation, by_tempo, fits, genre_tests, make_plan, rank, score, votes
 from rules import (
@@ -46,6 +47,10 @@ LATEST = 2010  # even for very young guests songs from this year on will do, els
 MODERN = 2005  # year from which on a new version of an old hit counts as modern
 LOOK_BACK = 24  # songs that count for the mix of decades
 EVERGREEN = 700_000  # popularity at Deezer from which a song of any age is still well known
+MODERN = 2010  # music of today begins here
+SOON = 130.0  # seconds before a song that its fans get a notification
+LOOKING = 5.0  # seconds since the page of a guest was last on screen, then it shows the news itself
+DEVICES = 4  # of one guest that get notifications
 PROPOSALS = 10  # songs shown to a guest who has none in mind
 PROPOSED = 600.0  # seconds until the model is asked again for a kind of songs it knew no more of
 ACTIVE = 600  # seconds a guest counts as active after the page was last open, phones sleep in between
@@ -161,6 +166,9 @@ class Party:
         self.chosen: str | None = None  # the same, until that block is over
         self.auto: tuple[str, dict | str] | None = None
         self.proposed: dict[tuple, Proposals] = {}  # by genre, decade and language
+        self.pushes: dict[str, list[dict]] = {}  # where to send notifications, by guest
+        self.told: set[tuple] = set()  # guest, song and occasion of those sent
+        self.looking: dict[str, float] = {}  # when the page of a guest was last on screen
         self.shown: dict[tuple, set[str]] = {}  # titles a guest has seen already, by guest, genre, decade and language
         self.disliked: set[str] = set()  # titles the guests voted out
         self.order: list[str] = []  # how the host arranged the rest of the running block
@@ -216,6 +224,7 @@ class Party:
                     if "genres" in guest:
                         guest["genres"] = list(dict.fromkeys(LEGACY.get(g, g) for g in guest["genres"]))
                 self.aliases = {k: g for k, g in old.get("aliases", {}).items() if g in self.guests}
+                self.pushes = {k: p for k, p in old.get("pushes", {}).items() if k in self.guests}
                 self._recount()
                 for key in list(self.guests):  # signed up twice before that was noticed
                     if key in self.guests and (twin := self._twin(self.guests[key]["name"], self.guests[key].get("year"), key)):
@@ -228,7 +237,7 @@ class Party:
 
     def save(self):
         data = {
-            "at": time.time(), "guests": self.guests, "aliases": self.aliases, "wishes": self.wishes,
+            "at": time.time(), "guests": self.guests, "aliases": self.aliases, "pushes": self.pushes, "wishes": self.wishes,
             "current": self.current, "count": self.count, "goal": self.goal, "history": self.history,
             "paused": self.paused, "position": self.elapsed(), "disliked": sorted(self.disliked),
         }  # fmt: skip
@@ -423,6 +432,8 @@ class Party:
         if seen := [self.seen[k] for k in (old, guest) if k in self.seen]:
             self.seen[guest] = max(seen)
         self.seen.pop(old, None)
+        if more_devices := self.pushes.pop(old, []):
+            self.pushes[guest] = (self.pushes.get(guest, []) + more_devices)[-DEVICES:]
         self.aliases = {k: guest if g == old else g for k, g in self.aliases.items()} | {old: guest}
 
     @staticmethod
@@ -449,6 +460,7 @@ class Party:
                     self.ideas.append(t)
         del self.guests[guest]
         self.seen.pop(guest, None)
+        self.pushes.pop(guest, None)
         self.aliases = {k: g for k, g in self.aliases.items() if g != guest}
         self._count_guests()
         self.save()
@@ -458,6 +470,8 @@ class Party:
         self.guests, self.aliases, self.seen, self.disliked = {}, {}, {}, set()
         self.wishes, self.history = [], []
         self.shown.clear()
+        self.pushes.clear()
+        self.told.clear()
         self.order, self.later, self.forced, self.chosen, self.skipped = [], [], None, None, {}
         if self.current:
             self.current = self.current | {"guest": None, "by": "", "votes": [], "downs": []}
@@ -485,9 +499,57 @@ class Party:
             did = self.guests[guest].setdefault("did", {})
             did[what] = max(did.get(what, 0) + n, 0)
 
-    def see(self, guest: str):
-        """The guest has the guest page open."""
+    def allow_push(self, guest: str, to: dict, on: bool = True):
+        """Send notifications to a device of the guest, or no more."""
+        if guest not in self.guests:
+            raise UserError("Please enter your name first")
+        for key in list(self.pushes):  # whoever signed up last on the device
+            self.pushes[key] = [p for p in self.pushes[key] if p["endpoint"] != to["endpoint"]]
+        if on:
+            self.pushes.setdefault(guest, []).append(to)
+            self.pushes[guest] = self.pushes[guest][-DEVICES:]
+        self.pushes = {k: p for k, p in self.pushes.items() if p}
+        self.save()
+
+    def news(self):
+        """Tell guests that their song comes soon or plays, on the phone if they do not have the page on screen."""
+        if not self.pushes or not self.current or self.paused or self.player is None or self.player.closed:
+            return
+        left = self.duration - self.elapsed()
+        songs = [(self.current, "now")] if self.elapsed() < 30 else []
+        if left <= SOON and (plan := self.plan()[0]):
+            songs.append((plan[0], "next"))
+        for t, when in songs:
+            for guest in self.pushes:
+                mine = t.get("guest") == guest
+                if not mine and guest not in (t.get("votes") or []) or (guest, t["uri"], when) in self.told:
+                    continue
+                self.told.add((guest, t["uri"], when))
+                if time.monotonic() - self.looking.get(guest, -LOOKING) < LOOKING:
+                    continue
+                if when == "now":
+                    title, more = T("Your song is playing now!" if mine else "A song you like is playing now!"), T("Off to the dance floor!")
+                else:
+                    title = T("Your song is next!" if mine else "A song you like is next!")
+                    more = N(max(round(left / 60), 1), "It starts in about {n} minute.", "It starts in about {n} minutes.")
+                for to in self.pushes[guest]:
+                    text = speak(to["lang"], {"title": title, "body": join([f"{t['name']} – {t['artists']}", more], "\n")})
+                    self._background(self._notify(guest, to, text | {"icon": t.get("cover") or "/web/icon-192.png", "url": to["page"]}))
+
+    async def _notify(self, guest: str, to: dict, message: dict):
+        try:
+            if not await push.send(self.music.http, to, message):
+                self.pushes[guest] = [p for p in self.pushes.get(guest, []) if p is not to]
+        except (ClientError, TimeoutError, ValueError) as e:
+            log.warning("Notification: %s", type(e).__name__)  # not more, the address is a secret of the guest
+
+    def see(self, guest: str, looking: bool = True):
+        """The guest has the guest page open, and with "looking" also on screen."""
         self.seen[guest] = time.monotonic()
+        if looking:
+            self.looking[guest] = time.monotonic()
+        else:
+            self.looking.pop(guest, None)
         self.guests[guest]["here"] = time.time()
 
     def crowd(self) -> list[dict]:
@@ -669,7 +731,17 @@ class Party:
         sides = [side for side in sides if side]
         parts += [(side, (1 - rule["own"] / 100) / len(sides)) for side in sides]
         total = sum(share for _, share in parts)
-        return {d: sum(part.get(d, 0) / sum(part.values()) * share for part, share in parts) / (total or 1) for d in weights}
+        eras = {d: sum(part.get(d, 0) / sum(part.values()) * share for part, share in parts) / (total or 1) for d in weights}
+        # Known songs of today suit every age, so they get their share even if nobody is that young, the latest at least half of it.
+        least, now = rule.get("modern", 40) / 100, max(eras)
+        fresh = {d: share for d, share in eras.items() if int(d) >= MODERN}
+        if (short := least - sum(fresh.values())) > 0:
+            older = sum(eras.values()) - sum(fresh.values())
+            eras = {d: share + short / len(fresh) if d in fresh else share - share / older * short for d, share in eras.items()}
+        if (short := least / 2 - eras[now]) > 0:
+            others = sum(eras.values()) - eras[now]
+            eras = {d: share + short if d == now else share - share / others * short for d, share in eras.items()}
+        return eras
 
     def _heard(self) -> Counter:
         """How many of the last and the planned songs come from which decade."""
@@ -1412,6 +1484,7 @@ class Party:
                 self.regarding = asyncio.create_task(self._regard_guests())
             try:
                 await self.tick()
+                self.news()
             except EXPIRED as e:
                 log.warning("%s", e or type(e).__name__)
             except Exception:

@@ -61,6 +61,15 @@ def tell(what):
     return {k: tell(v) for k, v in what.items()}
 
 
+def speak(code: str, what):
+    """The same in a certain language, for readers who are not asking right now."""
+    token = current.set(code if code in MESSAGES else "en")
+    try:
+        return tell(what)
+    finally:
+        current.reset(token)
+
+
 def word(text: str) -> str:
     """The text itself in the current language."""
     return tell(T(text))

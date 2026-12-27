@@ -16,6 +16,7 @@ import hits as hits_module
 import lang
 import music as music_module
 import party as party_module
+import push as push_module
 import rules as rules_module
 import tempo as tempo_module
 from brain import Brain
@@ -562,7 +563,7 @@ class MoodTest(unittest.IsolatedAsyncioTestCase):
 
 
 class FakeMusic:
-    full, known = True, {}
+    full, known, http = True, {}, None
 
     def hits(self):
         return []
@@ -1352,6 +1353,55 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         await p.jump("apple:4")
         self.assertEqual((p.current["uri"], ids(p.rest_of_block()), p.forced), ("apple:4", [2, 5, 3], None))
 
+    async def test_notifications_for_guests_who_do_not_look(self):
+        p = self.party
+        p.join("lea", "Lea", 1985, ["rock"])
+        p.join("tom", "Tom", 1980, ["rock"])
+        await self.online()
+
+        def device(n, lang="de"):
+            return {"endpoint": f"https://web.push.apple.com/{n}", "lang": lang, "page": "/party/x"}
+
+        with self.assertRaises(UserError):
+            p.allow_push("nobody", device(0))
+        p.allow_push("lea", device(1))
+        p.allow_push("tom", device(2, "en"))
+        with mock.patch.object(push_module, "send", mock.AsyncMock(return_value=True)) as send:
+
+            async def sent():
+                p.news()
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                out = [(c.args[1]["endpoint"][-1], c.args[2]["title"], c.args[2]["body"].split("\n")[-1]) for c in send.await_args_list]
+                send.reset_mock()
+                return sorted(out)
+
+            await p.wish(song(1, "rock", bpm=100), "lea")
+            await p.wish(song(2, "rock", bpm=110), "tom")
+            p.vote("apple:2", "lea")
+            await p.next()
+            self.assertEqual(await sent(), [("1", "Jetzt läuft dein Song!", "Ab auf die Tanzfläche!")])
+            self.assertEqual(await sent(), [])  # only once
+            p.duration, p.position = 200, (100, time.monotonic(), True)
+            p.see("lea")  # has the page on screen, which shows it
+            self.assertEqual(await sent(), [("2", "Your song is next!", "It starts in about 2 minutes.")])
+            p.see("lea", looking=False)
+            await p.next()
+            send.return_value = False  # the browser wants no more
+            self.assertEqual([s[:2] for s in await sent()], [("1", "Jetzt läuft ein Song, den du magst!"), ("2", "Your song is playing now!")])
+            self.assertEqual({k: v for k, v in p.pushes.items() if v}, {})
+        # The device belongs to whoever signed up last on it, and goes with the guest.
+        p.allow_push("lea", device(3))
+        p.allow_push("tom", device(3))
+        self.assertEqual(list(p.pushes), ["tom"])
+        self.assertEqual(list(Party(FakeMusic(), FakeBrain(), rules()).pushes), ["tom"])
+        self.assertNotIn("push.apple", str(p.state("tom", facts=True)) + str(p.crowd()))  # nobody else learns the address
+        p.allow_push("tom", device(3), on=False)
+        self.assertEqual(p.pushes, {})
+        p.allow_push("tom", device(4))
+        p.new_event()
+        self.assertEqual(p.pushes, {})
+
     async def test_only_the_secret_address_opens_the_party(self):
         from aiohttp import DummyCookieJar
         from aiohttp.test_utils import TestClient, TestServer
@@ -1384,6 +1434,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
                 async with client.get(f"/party/{key}", headers=outside) as r:
                     self.assertEqual((r.status, r.cookies[app_module.EVENT_COOKIE].value), (200, key))
                 self.assertEqual(await status(f"/party/{key}/", f"/party/{key}/screen"), [200, 404])  # no screen outside
+                self.assertEqual(await status(f"/party/{key}/manifest.json", "/party/guess/manifest.json", "/sw.js", "/api/push"), [200, 404, 200, 404])
                 self.assertEqual(await status(f"/party/{key}/screen", headers=local), [200])
 
                 # The host page: with the key in the same network, never through the tunnel.
@@ -1475,6 +1526,16 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(eras.values()))  # every decade gets a share
         self.assertGreater(eras["1980"] + eras["1970"] + eras["1960"], 0.2)
         self.assertGreater(eras["2010"] + eras["2020"], 0.2)
+
+        # Hits of today get their share at every age, the latest decade as well.
+        for years in ((1950, 1955), (1962, 1968), (1981, 1984), (2001, 2005)):
+            p.guests = {str(y): {"last": 0, "name": "x", "year": y, "genres": ["pop"]} for y in years}
+            eras = p._eras()
+            self.assertAlmostEqual(sum(eras.values()), 1)
+            self.assertGreaterEqual(round(eras["2010"] + eras["2020"], 6), 0.4, years)
+            self.assertGreaterEqual(round(eras["2020"], 6), 0.2, years)
+            self.assertGreater(min(eras.values()), 0)
+        p.guests = {str(y): {"last": 0, "name": "x", "year": y, "genres": ["pop"]} for y in (1981, 1982, 1984)}
 
         # Only songs of the 2010s so far: they pause and the others catch up.
         p.history = [song(i, "pop") | {"decade": "2010", "at": time.time()} for i in range(20)]
@@ -1977,6 +2038,8 @@ def used_texts():
     out |= {p["label"] for kind in r.KINDS.values() for p in kind[3].values()} | {i["params"]["text"] for i in DEFAULT if i["kind"] == "text"}
     out |= {*brain_module.MOODS.values(), *brain_module.BIRTH_YEARS, "Radio edit", "Remix", "Live version", "Long version", "Folk Music", "Folk-Pop Dance Hits", "Quirky Party Hits"}
     for file in (root / "web").glob("*"):
+        if file.suffix == ".png":
+            continue
         text = file.read_text()
         head, _, script = text.partition("<script") if file.suffix == ".html" else ("", "", text if file.suffix == ".js" else "")
         head = re.sub(r"<style>.*?</style>", "", head, flags=re.S)
@@ -1996,6 +2059,58 @@ def used_texts():
                     if not depth or c == "," and depth == 1 and call[0] == "say(":
                         break
     return {t for t in out if re.search(r"[A-Za-z]|\d–\d", t)}
+
+
+class PushTest(unittest.IsolatedAsyncioTestCase):
+    """The example of RFC 8291, and who may be written to."""
+
+    keys = {"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}
+
+    def test_encryption(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        own = ec.derive_private_key(int.from_bytes(push_module.unpack("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")), ec.SECP256R1())
+        got = push_module.encrypt(b"When I grow up, I want to be a watermelon", **self.keys, salt=push_module.unpack("DGv6ra1nlYgDCS1FRnbzlw"), own=own)
+        self.assertEqual(push_module.pack(got), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN")
+
+    def test_only_real_push_services(self):
+        def ok(endpoint, **keys):
+            return push_module.checked({"endpoint": endpoint, "keys": self.keys | keys}) is not None
+
+        for good in ("https://fcm.googleapis.com/fcm/send/x", "https://web.push.apple.com/x", "https://updates.push.services.mozilla.com/wpush/v2/x"):
+            self.assertTrue(ok(good), good)
+        for bad in ("http://fcm.googleapis.com/x", "https://localhost/x", "https://127.0.0.1:8420/api/host/skip", "https://fcm.googleapis.com.evil.example/x",
+                    "https://evil.example/fcm.googleapis.com", "https://a@fcm.googleapis.com/x", "https://fcm.googleapis.com:22/x", "https://push.apple.com.x/", 5, None):  # fmt: skip
+            self.assertFalse(ok(bad), bad)
+        self.assertFalse(ok("https://web.push.apple.com/x", auth="AAAA"))
+        self.assertFalse(ok("https://web.push.apple.com/x", p256dh="BAAA"))
+        self.assertIsNone(push_module.checked({"endpoint": "https://web.push.apple.com/x"}))
+
+    async def test_signed_and_dropped_when_gone(self):
+        class Answer:
+            status = 201
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            def raise_for_status(self):
+                pass
+
+        http, to = mock.Mock(post=mock.Mock(return_value=Answer())), {"endpoint": "https://web.push.apple.com/x"} | self.keys
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(push_module, "KEY_FILE", Path(folder) / "key"):
+            self.assertTrue(await push_module.send(http, to, {"title": "Hi"}))
+            self.assertEqual((Path(folder) / "key").stat().st_mode & 0o777, 0o600)
+            headers, key = http.post.call_args.kwargs["headers"], push_module.private_key().public_key()
+            self.assertIn(push_module.public_key(), headers["Authorization"])
+        token = headers["Authorization"].removeprefix("vapid t=").split(",")[0]
+        self.assertEqual(push_module.jwt.decode(token, key, ["ES256"], audience="https://web.push.apple.com")["sub"], push_module.CONTACT)
+        self.assertFalse(http.post.call_args.kwargs["allow_redirects"])
+        Answer.status = 410
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(push_module, "KEY_FILE", Path(folder) / "key"):
+            self.assertFalse(await push_module.send(http, to, {}))
 
 
 class LanguageTest(unittest.TestCase):

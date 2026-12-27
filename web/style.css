@@ -94,6 +94,9 @@ legend { padding: 0; margin-bottom: 8px; }
 .panel > :last-child { margin-bottom: 0; }
 .panel .block:first-child { margin-top: 0; }
 .panel .msg:empty { min-height: 0; margin: 0; }
+#bell { margin-top: 16px; }
+#bell p { margin: 8px 0 0; }
+.thanks .offer { display: block; margin-top: 10px; }
 #about { margin: 6px 0 0; color: var(--dim); }
 #kind { margin-top: 12px; }
 #kind summary { font-size: 16px; font-weight: 400; color: var(--accent); padding: 6px 0; }

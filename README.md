@@ -27,6 +27,7 @@ Switzerland, but the country can be changed.
 | `tunnel.py` | Optional public address through Cloudflare |
 | `tempo.py` | Measures the tempo of songs Deezer does not know |
 | `music.py` | Apple Music search, charts and token |
+| `push.py` | Notifications on the phones of the guests |
 | `web/` | Guest page, host page, big screen and player |
 | `site/` | The website, built and published on every push |
 
@@ -127,6 +128,9 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
 The host page lists the rest of the running block and all later blocks. Drag songs within their block to change
 the order, which then outranks tempo and votes until that block is over.
 
+On phones guests can allow notifications: then the phone tells them when their song is next and when it plays, also while the page is
+closed. This needs the tunnel (browsers only allow it over https) and, on iPhones, the page on the home screen. The messages are encrypted
+and go through the push service of the browser's maker. The key for it is made on this computer (`.push-key`).
 The guest page has a small navigation for its sections: taste, wish, running song and what comes next.
 It shows the running song, and "Why?" unfolds in short why it plays. Every block, running or planned,
 says there why its genre was chosen, on the host page in more detail.
@@ -174,6 +178,7 @@ The Auto-DJ leaves out sad songs, except in blocks of ballads and in phases such
 still wish for them.
 
 "Mix music from all times" counts from which decades the last songs came and looks for those that came too short.
+Well-known songs since 2010 always get at least 40 %, also if no guest is that young.
 By default 40 % are from the youth of the guests, the rest are newer and older hits. In house, EDM, techno, trance, Eurodance and
 Drum & Bass about half of the suggestions are modern remakes of hits the guests know from their youth.
 

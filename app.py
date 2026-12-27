@@ -15,6 +15,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 import genres
 import lang
+import push
 import tunnel
 from brain import Brain
 from lang import T, tell, word
@@ -117,7 +118,7 @@ async def guard(request: web.Request, handler):
     if request.method == "POST" and request.content_type != "application/json":
         raise web.HTTPUnsupportedMediaType
     # The pages themselves are only served by their routes below, which check the address.
-    asset = request.path.startswith("/web/") and request.path.endswith((".js", ".css"))
+    asset = request.path.startswith("/web/") and request.path.endswith((".js", ".css", ".png")) or request.path == "/sw.js"
     host = request.path == "/admin" and not is_tunnel(request)
     if not (asset or host or request.path.startswith("/party/") or request.path.startswith("/api/") and is_invited(request)):
         raise web.HTTPNotFound(text=word("There is nothing here. Please scan the QR code of the party."))
@@ -176,7 +177,27 @@ def page(request: web.Request, name: str) -> web.Response:
 @routes.get("/party/{event}")
 @routes.get("/party/{event}/")
 async def guest_page(request: web.Request):
-    return page(request, "guest.html")
+    response = page(request, "guest.html")
+    response.text = response.text.replace('href="manifest.json"', f'href="/party/{event_key()}/manifest.json"')
+    return response
+
+
+@routes.get("/party/{event}/manifest.json")
+async def manifest(request: web.Request):
+    """Makes the page an app on the home screen. iPhones only allow notifications there."""
+    if not same(request.match_info["event"], event_key()):
+        raise web.HTTPNotFound
+    name = request.app[PARTY].settings["title"] or word("Make a wish")
+    icons = [{"src": f"/web/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]
+    path = f"/party/{event_key()}"
+    return web.json_response({"name": name, "short_name": name[:20], "id": path, "start_url": path, "scope": "/party/", "display": "standalone",
+                              "background_color": "#131114", "theme_color": "#131114", "icons": icons}, content_type="application/manifest+json")  # fmt: skip
+
+
+@routes.get("/sw.js")
+async def service_worker(_):
+    """At the top, because it only works for pages below its own address."""
+    return web.FileResponse(WEB / "sw.js")
 
 
 @routes.get("/party/{event}/screen")
@@ -217,7 +238,7 @@ async def state(request: web.Request):
     party, guest = request.app[PARTY], guest_id(request)
     # The host page and the big screen ask as well, maybe in the browser of someone who is also a guest.
     if guest in party.guests and urlsplit(request.headers.get("Referer", "")).path.rstrip("/") in ("", f"/party/{event_key()}"):
-        party.see(guest)
+        party.see(guest, looking="hidden" not in request.query)
     return web.json_response(party.state(guest, facts="facts" in request.query))
 
 
@@ -301,6 +322,23 @@ async def vote(request: web.Request):
     if way not in (None, -1, 0, 1):
         raise web.HTTPBadRequest
     request.app[PARTY].vote(await song_uri(request), guest_id(request), way)
+    return ok()
+
+
+@routes.get("/api/push")
+async def push_key(_):
+    return web.json_response({"key": push.public_key()})
+
+
+@routes.post("/api/push")
+async def allow_push(request: web.Request):
+    """The guest wants notifications on this device, or with "off" no more."""
+    data = await body(request)
+    to = push.checked(data)
+    if not to:
+        raise web.HTTPBadRequest
+    to |= {"lang": lang.current.get(), "page": f"/party/{event_key()}"}
+    request.app[PARTY].allow_push(guest_id(request), to, data.get("off") is not True)
     return ok()
 
 

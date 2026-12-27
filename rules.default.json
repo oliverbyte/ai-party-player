@@ -94,7 +94,8 @@
     "kind": "era_mix",
     "on": true,
     "params": {
-      "own": 40
+      "own": 40,
+      "modern": 40
     }
   },
   {
