@@ -46,6 +46,7 @@
     <p class="dim">These songs come next. The Auto-DJ plans them in blocks of one genre, from the wishes and the taste of all guests. You have a say: ▲ moves a song and its genre forward, ▼ moves them back.</p>
     <ul id="upcoming"></ul>
     <h3 id="later" hidden>Still waiting</h3>
+    <p class="dim" id="later-about" hidden>These wishes are not lost, they just do not fit in yet, for example with the phase of the party. They move up as soon as they fit. “Why?” tells you what a song is waiting for.</p>
     <ul id="waiting"></ul>
   </section>
   </div>
@@ -197,7 +198,7 @@ async function refresh() {
   // Start times move by the second, the minute is all that is shown.
   const list = s.upcoming.map(t => ({ ...t, starts: Math.round(t.starts / 60) * 60 }));
   update($('upcoming'), list, () => list.length ? blocks(list, planned, whyGenre) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);
-  $('later').hidden = !s.waiting.length;
+  $('later').hidden = $('later-about').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(planned));
   document.querySelector('.places').hidden = form;
   navigate();
