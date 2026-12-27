@@ -1219,12 +1219,17 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ids(await p.propose("tom", "disco", "", "")), [1, 2])  # may vote for it
         same = [song(i, "disco", votes=0, fame=1 - i / 10) | {"artists": who} for i, who in enumerate(("A", "A", "B"), 1)]
         with mock.patch.object(p.music, "hits", lambda: same):
+            p.shown.clear()
             self.assertEqual(ids(await p.propose("tom", "disco", "", "")), [1, 3, 2])  # every artist once first
         many = [song(i, "disco", votes=0, fame=0.9 - i / 100) for i in range(1, 60)]
+        p.shown.clear()
         with mock.patch.object(p.music, "hits", lambda: many):
-            got = [ids(await p.propose("tom", "disco", "", "")) for _ in range(5)]
-        self.assertTrue(all(len(g) == party_module.PROPOSALS and max(g) <= 31 and g == sorted(g) for g in got))
-        self.assertGreater(len(set(map(tuple, got))), 1)  # not the same ones every time
+            got = [ids(await p.propose("tom", "disco", "", "")) for _ in range(7)]
+            other = ids(await p.propose("lea", "disco", "", ""))
+        self.assertEqual([len(g) for g in got], [10] * 7)
+        self.assertEqual(sorted(sum(got[:5], [])), sorted(set(sum(got[:5], []))))  # always others until all were shown
+        self.assertEqual(set(sum(got[:6], [])), set(range(1, 60)))
+        self.assertLessEqual(max(other), 21)  # another guest gets the best ones as well
 
     async def test_radio_mix_of_somebody_else_is_no_radio_edit(self):
         names = {
@@ -1266,8 +1271,9 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(FakeBrain, "suggest", mock.AsyncMock(return_value=[])) as ask,
         ):
             for _ in range(2):
-                self.assertEqual(ids(await p.propose("lea", "schlager", "1970", "")), [1, 2, 3, 4, 5, 6, 7])
-        self.assertEqual((lists.await_count, lists.await_args.args[1:], ask.await_count), (1, ("Schlager", "70"), 0))
+                self.assertEqual(sorted(ids(await p.propose("lea", "schlager", "1970", ""))), [1, 2, 3, 4, 5, 6, 7])
+                await p.proposed["schlager", "1970", ""].asking
+        self.assertEqual((lists.await_count, lists.await_args.args[1:], ask.await_count), (1, ("Schlager", "70"), 1))  # asked for the next time, then a pause
         self.assertEqual(p.spare, [])  # the Auto-DJ goes on with its own choice
 
     async def test_model_helps_with_songs_to_choose_from(self):
@@ -1278,9 +1284,10 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(FakeBrain, "suggest", mock.AsyncMock(return_value=[{"artist": "Artist 7", "title": "Song 7"}])) as ask,
             mock.patch.object(p.music, "search", mock.AsyncMock(return_value=[found])),
         ):
-            for _ in range(2):  # the second time it is known already
+            for _ in range(3):  # there is no other one
                 self.assertEqual([(t["uri"], t["genre"]) for t in await p.propose("lea", "", "1990", "de")], [("apple:7", "schlager")])
-        self.assertEqual(ask.await_count, 1)
+                await p.proposed["", "1990", "de"].asking
+        self.assertEqual(ask.await_count, 2)  # then a pause, it knows no more
 
     async def test_host_makes_the_block_longer(self):
         p = self.party

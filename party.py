@@ -11,6 +11,7 @@ import random
 import re
 import time
 from collections import Counter
+from dataclasses import dataclass, field
 
 from aiohttp import ClientError
 
@@ -46,7 +47,7 @@ MODERN = 2005  # year from which on a new version of an old hit counts as modern
 LOOK_BACK = 24  # songs that count for the mix of decades
 EVERGREEN = 700_000  # popularity at Deezer from which a song of any age is still well known
 PROPOSALS = 10  # songs shown to a guest who has none in mind
-PROPOSED = 600.0  # seconds until the model is asked for the same kind of songs again
+PROPOSED = 600.0  # seconds until the model is asked again for a kind of songs it knew no more of
 ACTIVE = 600  # seconds a guest counts as active after the page was last open, phones sleep in between
 STOCK = 12  # songs kept ready for when suggestions are late
 START_PATIENCE = 15.0  # how long the first song may wait for a proper suggestion
@@ -131,6 +132,17 @@ def check_settings(new: dict) -> dict:
     return out
 
 
+@dataclass
+class Proposals:
+    """Songs looked up for guests who have none in mind, all of the same genre, decade and language."""
+
+    songs: list[dict] = field(default_factory=list)
+    waiting: list[dict] | None = None  # from playlists, not sorted in yet. None if these were not looked for
+    pause: float = 0.0  # until then the model is not asked again
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one after the other, the next guest may want the same
+    asking: asyncio.Task | None = None
+
+
 class Party:
     def __init__(self, music: Music, brain: Brain, rules: Rules):
         self.music, self.brain, self.rules = music, brain, rules
@@ -148,8 +160,8 @@ class Party:
         self.forced: str | None = None  # genre the host chose for the next block
         self.chosen: str | None = None  # the same, until that block is over
         self.auto: tuple[str, dict | str] | None = None
-        self.proposed: dict[tuple, tuple[float, list[dict]]] = {}  # songs looked up for a genre, decade and language, and when
-        self.proposing = asyncio.Lock()
+        self.proposed: dict[tuple, Proposals] = {}  # by genre, decade and language
+        self.shown: dict[tuple, set[str]] = {}  # titles a guest has seen already, by guest, genre, decade and language
         self.disliked: set[str] = set()  # titles the guests voted out
         self.order: list[str] = []  # how the host arranged the rest of the running block
         self.later: list[tuple[list[str], bool]] = []  # the same for later blocks, see Situation
@@ -445,6 +457,7 @@ class Party:
         """Forget guests, wishes, votes and history. The current song plays on."""
         self.guests, self.aliases, self.seen, self.disliked = {}, {}, {}, set()
         self.wishes, self.history = [], []
+        self.shown.clear()
         self.order, self.later, self.forced, self.chosen, self.skipped = [], [], None, None, {}
         if self.current:
             self.current = self.current | {"guest": None, "by": "", "votes": [], "downs": []}
@@ -782,7 +795,7 @@ class Party:
         return {"uri": track["uri"], "name": track["name"], "genre": genre, "opens": self.rules.opens(genre)}
 
     async def propose(self, guest: str | None, genre: str, decade: str, language: str) -> list[dict]:
-        """Well-known songs of a genre, decade or language for a guest who has none in mind. Not the same ones every time."""
+        """Well-known songs of a genre, decade or language for a guest who has none in mind, others every time until there are no more."""
         if genre and (genre not in GENRE_NAMES or genre in NOT_DANCED) or decade not in DECADES or language not in LANGUAGES:
             raise UserError("That is not one of the choices")
         if not (genre or decade or language):
@@ -790,6 +803,8 @@ class Party:
         if genre and self.rules.blocked(genre):
             raise UserError("{genre} is blocked today", genre=T(GENRE_NAMES[genre]))
         era = decade, language
+        pool = self.proposed.setdefault((genre, *era), Proposals())
+        shown = self.shown.setdefault((guest, genre, *era), set())
         used = self._played() | {title_key(t["name"]) for t in self.wishes if guest in t["votes"]}
         # Without a genre those the guest dances to come first, then all others that may play now.
         fitting = [g for g in GENRE_NAMES if g not in NOT_DANCED and self.rules.allowed(g) and self.rules.suits_phase(g)]
@@ -799,7 +814,7 @@ class Party:
         def known() -> list[dict]:
             """The best of all songs known so far, those of the first genres ahead."""
             songs = {}
-            for t in self.proposed.get((genre, *era), (0, []))[1] + self.ideas + self.spare + self.music.hits():
+            for t in pool.songs + self.ideas + self.spare + self.music.hits():
                 key, kind = title_key(t["name"]), self.brain.genres.get(t["uri"], t.get("genre", "other"))
                 mine = next((g for g in (first if genre else first + fitting) if close(kind, g)), None)
                 if mine and key not in used | songs.keys() and self._welcome(t) and self._usable(t) and self._suits(t, mine, era):
@@ -810,29 +825,54 @@ class Party:
                 seen |= artist_names(t)
             return sorted(best, key=lambda t: (t["genre"] not in first, again[t["uri"]]))
 
-        songs = known()
-        if len(songs) < PROPOSALS * 2:
-            async with self.proposing:  # one after the other, the next guest may want the same
-                if time.monotonic() - self.proposed.get((genre, *era), (-PROPOSED, []))[0] >= PROPOSED:
-                    found: list[dict] = []
-                    self.proposed[genre, *era] = time.monotonic(), found
-                    try:
-                        found += await self._from_playlists(genre, era, used)
-                        if len(known()) < PROPOSALS // 2:
-                            for g in random.sample(first, min(len(first), 2)):
-                                ideas = await self.brain.suggest(g, self.history[-60:], None, None, False, *era)
-                                found += await self._check(ideas, g, set(used), patient=False, era=era, genres=None if genre else fitting)
-                    except EXPIRED as e:
-                        log.warning("Songs to choose from: %s", e or type(e).__name__)
-                        self.proposed[genre, *era] = -PROPOSED, found  # try again next time
-                        if not known():
-                            raise UserError("Nothing can be found right now, please try again in a minute") from e
-                songs = known()
-        top = songs[: PROPOSALS * 3]
-        return [top[i] for i in sorted(random.sample(range(len(top)), min(PROPOSALS, len(top))))]
+        def fresh() -> list[dict]:
+            return [t for t in known() if title_key(t["name"]) not in shown]
 
-    async def _from_playlists(self, genre: str, era: tuple[str, str], used: set[str]) -> list[dict]:
-        """Songs of public playlists for a genre, decade and language."""
+        async def more():
+            """Ask the model for songs that nobody has found yet. This takes a while, so they are for the next time."""
+            before, avoid = len(known()), [f"{t['artists']} - {t['name']}" for t in known()[:60]]
+            pool.pause = time.monotonic() + PROPOSED
+            try:
+                for g in random.sample(first, min(len(first), 2)):
+                    ideas = await self.brain.suggest(g, self.history[-60:], None, avoid, False, *era)
+                    pool.songs += await self._check(ideas, g, used | shown, patient=False, era=era, genres=None if genre else fitting)
+                if len(known()) > before:
+                    pool.pause = 0.0
+            except EXPIRED as e:
+                log.warning("Songs to choose from: %s", e or type(e).__name__)
+                pool.pause = time.monotonic() + 30
+            except Exception:
+                log.exception("Songs to choose from")
+
+        if len(fresh()) < PROPOSALS:
+            async with pool.lock:
+                try:
+                    if pool.waiting is None:
+                        pool.waiting = await self._from_playlists(genre, era)
+                    for _ in range(2):
+                        if pool.waiting and len(fresh()) < PROPOSALS:
+                            part, pool.waiting = pool.waiting[:60], pool.waiting[60:]
+                            pool.songs += await self._sorted_in(part, genre, era)
+                    if len(fresh()) < PROPOSALS and time.monotonic() >= pool.pause and (not pool.asking or pool.asking.done()):
+                        pool.asking = asyncio.create_task(more())
+                    if not known() and pool.asking:
+                        await asyncio.wait([pool.asking])
+                except EXPIRED as e:
+                    log.warning("Songs to choose from: %s", e or type(e).__name__)
+                    if not known():
+                        raise UserError("Nothing can be found right now, please try again in a minute") from e
+        songs = fresh()
+        top = songs[: PROPOSALS * 2]
+        chosen = [top[i] for i in sorted(random.sample(range(len(top)), min(PROPOSALS, len(top))))]
+        if len(chosen) < PROPOSALS:  # nearly all seen, so it starts over with some of the others
+            shown.clear()
+            others = [t for t in known() if t not in chosen]
+            chosen += random.sample(others, min(PROPOSALS - len(chosen), len(others)))
+        shown |= {title_key(t["name"]) for t in chosen}
+        return chosen
+
+    async def _from_playlists(self, genre: str, era: tuple[str, str]) -> list[dict]:
+        """Songs of public playlists for a genre, decade and language, the most promising first."""
         decade, language = era
         local = self.brain.country in GERMAN_SPEAKING
         name = GENRE_NAMES[genre].split(" & ")[0] if genre else ""
@@ -841,13 +881,16 @@ class Party:
         queries = [" ".join(filter(None, words)) for words in ((when, name or "Party Hits", sung), (when, name or "Hits"), (name or "Party", sung))]
         songs = {}
         for t in await self.music.playlists(list(dict.fromkeys(queries)), name, decade[2:]):
-            if title_key(t["name"]) not in used and self._welcome(t) and self._usable(t):
+            if self._welcome(t) and self._usable(t):
                 songs.setdefault(title_key(t["name"]), t)
         # A later year may be that of a compilation, an earlier one is right.
         years = {k: int(t["year"]) if (t.get("year") or "").isdigit() else 9999 for k, t in songs.items()}
         first = int(decade or 0)
         good = sorted((k for k in songs if years[k] >= first), key=lambda k: bool(decade) and years[k] >= first + 10)
-        found = [dict(songs[k]) for k in good[:60]]
+        return [dict(songs[k]) for k in good]
+
+    async def _sorted_in(self, found: list[dict], genre: str, era: tuple[str, str]) -> list[dict]:
+        """Those of the songs that really belong to the genre, decade and language."""
         kinds = await asyncio.gather(*(self.brain.classify(found[i : i + 20]) for i in range(0, len(found), 20)))
         found = [t | {"genre": g} for t, g in zip(found, itertools.chain(*kinds), strict=True)]
         return [t for t in found if (not genre or close(t["genre"], genre)) and self._suits(t, genre, era)]

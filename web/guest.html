@@ -5,6 +5,7 @@
 <title>Make a wish</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/style.css">
+<nav class="places" hidden></nav>
 <div class="page">
   <div class="slide">
   <h1 id="hello">Make a wish</h1>
@@ -137,7 +138,21 @@ function planned(t) {
 const slides = [...document.querySelectorAll('.slide')];
 const shown = slide => !slide.querySelector('.panel').hidden;
 const show = slide => slide.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+const places = slides.map(slide => {
+  const button = el('button', { onclick: () => show(slide) }, el('span'));
+  button.dataset.place = slide.querySelector('.panel').id;
+  return button;
+});
+document.querySelector('.places').append(...places);
+/* Marks the section on screen in the navigation. */
+function mark() {
+  const at = slides.findIndex(slide => shown(slide) && slide.getBoundingClientRect().bottom > innerHeight / 2);
+  places.forEach((button, i) => i === at ? button.setAttribute('aria-current', 'true') : button.removeAttribute('aria-current'));
+}
+addEventListener('scroll', mark, { passive: true });
 function arrows() {
+  slides.forEach((slide, i) => { places[i].hidden = !shown(slide); places[i].firstChild.textContent = slide.querySelector('h2').textContent; });
+  mark();
   slides.forEach((slide, i) => {
     const button = slide.querySelector('.down'), next = slides.slice(i + 1).find(shown);
     if (!button) return;
@@ -212,6 +227,7 @@ async function refresh() {
   update($('upcoming'), list, () => list.length ? blocks(list, planned, whyGenre) : [el('li', { className: 'dim', textContent: say('Nothing planned yet, make a wish.') })]);
   $('later').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(planned));
+  document.querySelector('.places').hidden = form;
   arrows();
   if (!form) announce(s);
   return s;

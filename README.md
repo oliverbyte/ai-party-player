@@ -127,7 +127,7 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
 The host page lists the rest of the running block and all later blocks. Drag songs within their block to change
 the order, which then outranks tempo and votes until that block is over.
 
-The guest page shows one section at a time: taste, wish, running song and what comes next. A short scroll or the arrow leads on.
+The guest page shows one section at a time: taste, wish, running song and what comes next. A short scroll, the arrow or the navigation leads on.
 It shows the running song, and "Why?" unfolds in short why it plays. Every block, running or planned,
 says there why its genre was chosen, on the host page in more detail.
 "+ 1 more song" makes the running block one song longer than the rules say, and the Auto-DJ picks a song that fits.
