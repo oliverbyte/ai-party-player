@@ -46,9 +46,11 @@ class Situation:
     later: list[tuple[list[str], bool]] = field(default_factory=list)
     fame: Callable[[dict], float] = lambda t: 0.0  # how well known a song is, 0 to 1
     decade: Callable[[dict], int | None] = lambda t: None  # of the first release, for example 1990
-    era: int | None = None  # decade of the running block, that of its first song
+    near: Callable[[dict, int], bool] = lambda t, decade: False  # whether a song of another decade is only a few years off
+    era: int | None = None  # decade of the running block
     wanted: int | None = None  # decade set by the host
     decades: dict[str, int] = field(default_factory=dict)  # decade the Auto-DJ chose for the next block, by genre
+    scarce: set = field(default_factory=set)  # genre and decade of which no more songs can be found
 
 
 @dataclass
@@ -165,6 +167,10 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
     def arranged(tracks: list[dict]) -> list[dict]:
         return sorted(tracks, key=lambda t: tuple(orders[k](t) for k in order_rules))
 
+    def within(t: dict, decade: int) -> bool:
+        """Whether the song may play in a block of the decade."""
+        return s.decade(t) == decade or s.near(t, decade)
+
     def decade_of_block(fixed, by_host, mine, stock, genre: str, done: int, target: int) -> tuple[int | None, bool]:
         """The decade all songs of the block have to be from, and whether the search for more songs is bound to it."""
         if by_host:
@@ -182,7 +188,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         eras = Counter(d for t in stock if (d := s.decade(t)))
         newer = rules.get("genre_newer") is not None and epoch or 0
         decade = max(eras, key=lambda d: (d > newer, eras[d]), default=None)
-        return decade, eras[decade] >= target
+        return decade, bool(decade) and sum(within(t, decade) for t in stock) >= target
 
     def fill(genre: str, done: int, floor: float | None, opening: dict | str, asked: bool = False, order=None) -> int:
         """Add the (rest of the) block, return how many songs it got.
@@ -256,16 +262,20 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             known = "song_known" in song_rules
             stock.sort(key=lambda t: (-score(t), -s.fame(t) if known else 0))
         home, firm = decade_of_block(fixed, by_host, mine, stock, genre, done, target) if rules.get("one_decade") is not None else (None, False)
+        mark = home
+        if home and (genre, home) in s.scarce and not by_host:
+            if done + sum(s.decade(t) is None or within(t, home) for t in fixed + mine + stock) < min(rules.least, most):
+                home, firm = None, False  # a block of two decades is better than one of a single song
         away: list[dict] = []  # of other decades, only good for the last song
         if home:
             if not moved:
-                away = [t for t in fixed if s.decade(t) != home]
+                away = [t for t in fixed if not within(t, home)]
                 fixed = [t for t in fixed if t not in away]
                 target += len(away)
                 room += len(away)
-            away += [t for t in mine if s.decade(t) != home]
+            away += [t for t in mine if not within(t, home)]
         chosen = take([], [t for t in mine if t not in away], room)
-        strangers = [t for t in stock if home and s.decade(t) != home]
+        strangers = [t for t in stock if home and not within(t, home)]
         stock = [t for t in stock if t not in strangers]
 
         def fill_up(target: int) -> list[dict]:
@@ -371,7 +381,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                 place.append(T("Last song from the {decade}, as a bridge to the next block", decade=T(DECADES[str(s.decade(t))])))
             last = t.get("bpm") or last
             era = s.decade(t) or era
-            out.append(t | {"pos": done + i + 1, "of": total, "why": why, "place": place, "opening": opening, "after": before if opening else None})
+            out.append(t | {"pos": done + i + 1, "of": total, "why": why, "place": place, "opening": opening, "after": before if opening else None, "home": mark})
         used = {t["uri"] for t in block}
         wishes = [t for t in wishes if t["uri"] not in used]
         ideas = [t for t in ideas if t["uri"] not in used]
@@ -382,7 +392,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
     now[0] = genre
     # After the bridge, or once the host has set another decade, the block is over.
     now_era = s.decade(s.current) if s.current else None
-    ended = rules.get("one_decade") is not None and s.era and now_era and not s.goal and not s.order and (now_era != s.era or s.wanted not in (None, s.era))
+    ended = rules.get("one_decade") is not None and s.era and (genre, s.era) not in s.scarce and now_era and not s.goal and not s.order and (not within(s.current, s.era) or s.wanted not in (None, s.era))
     if genre and done and not s.over and not ended and not forced and done < max(rules.most, s.goal):
         done += fill(genre, done, s.bpm, "", s.chosen, s.order)
 
@@ -434,6 +444,6 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             break
         if got := fill(new, 0, None, reason, asked):
             genre, done = new, got
-            epoch = s.decade(out[-got]) or epoch
+            epoch = out[-got]["home"] or s.decade(out[-got]) or epoch
             now[0] = genre
     return out, needs

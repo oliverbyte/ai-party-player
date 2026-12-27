@@ -15,6 +15,7 @@ import genres as genres_module
 import hits as hits_module
 import lang
 import music as music_module
+import journal
 import party as party_module
 import push as push_module
 import rules as rules_module
@@ -1402,6 +1403,61 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.new_event()
         self.assertEqual(p.pushes, {})
 
+    async def test_diary(self):
+        from aiohttp.test_utils import TestClient, TestServer
+
+        import app as app_module
+
+        p, music = self.party, self.party.music
+        with tempfile.TemporaryDirectory() as folder, mock.patch.multiple(app_module, EVENT_FILE=Path(folder) / "e", ADMIN_FILE=Path(folder) / "a"), \
+                mock.patch.multiple(journal, FOLDER=Path(folder), _on=True), mock.patch.object(music, "known", {f"apple:{i}": song(i, "rock") for i in (1, 2)}), \
+                mock.patch.object(FakeMusic, "track", mock.AsyncMock(side_effect=lambda uri: song(int(uri[6:]), "rock")), create=True):  # fmt: skip
+
+            def lines():
+                return [json.loads(x) for f in Path(folder).glob("*.jsonl") for x in f.read_text().splitlines()]
+
+            app = app_module.web.Application(middlewares=[app_module.language, app_module.guard])
+            app.add_routes(app_module.routes)
+            app[app_module.PARTY], app[app_module.MUSIC] = p, music
+            german = {"Accept-Language": "de"}
+            async with TestClient(TestServer(app)) as client:
+                await self.online()
+                await client.post("/api/join", json={"name": "Mia", "year": 1984, "genres": ["rock"]}, headers=german)
+                mia = next(k for k, g in p.guests.items() if g["name"] == "Mia")
+                client.session.cookie_jar.update_cookies({app_module.GUEST_COOKIE: mia})
+                for _ in range(2):  # the second time is refused
+                    await client.post("/api/wish", json={"uri": "apple:1"}, headers=german)
+                await client.post("/api/vote", json={"uri": "apple:1", "vote": 1}, headers=german)
+                await client.post("/api/push", json={"endpoint": "https://web.push.apple.com/secret", "keys": PushTest.keys, "off": True})
+                await client.post("/api/host/pause", json={"paused": False})
+                await client.post("/api/host/skip", json={})
+                shown = await (await client.get("/api/host/diary", headers=german)).json()
+                songs = await (await client.get("/api/host/diary?kind=songs&limit=1", headers={"Accept-Language": "en"})).json()
+                outside = {"Cf-Connecting-Ip": "1.2.3.4", "Cf-Ray": "x"}
+                self.assertGreaterEqual((await client.get("/api/host/diary", headers=outside)).status, 400)  # never through Cloudflare
+                self.assertEqual((await (await client.get("/api/host/diary?day=../../x")).json())["entries"], [])
+            self.assertEqual([e["title"] for e in shown["entries"] if e.get("who") == "Mia"][-2:], ["Hat sich einen Song gewünscht", "Hat sich angemeldet oder das Profil geändert"])
+            self.assertIn("Abgelehnt: Dafür hast du schon gestimmt", [e.get("refused") for e in shown["entries"]])
+            self.assertTrue(any("Wunsch von Mia" in w for e in shown["entries"] for w in e.get("why") or []))
+            self.assertEqual([e["title"] for e in songs["entries"]], ["Artist 1 – Song 1"])
+            self.assertIn("Wish from Mia", " ".join(songs["entries"][0]["why"]))
+            tag, got = p.tag(mia), lines()
+            self.assertEqual([(x["who"], x["did"]) for x in got if x["event"] == "guest"], [(tag, "join"), (tag, "wish"), (tag, "wish"), (tag, "vote"), (tag, "push")])
+            self.assertEqual([x["refused"] for x in got if x.get("did") == "wish"], [None, "You have already voted for it"])  # English in every line
+            self.assertEqual([x["what"]["song"]["name"] for x in got if x.get("did") == "wish"], ["Song 1"] * 2)
+            self.assertEqual([x["did"] for x in got if x["event"] == "dj"], ["pause", "skip"])
+            text = json.dumps(got)
+            self.assertNotIn("secret", text)  # neither the address of a phone nor the key of a guest
+            self.assertNotIn(mia, text)
+            played = next(x for x in got if x["event"] == "song")
+            self.assertEqual((played["song"]["name"], played["wished_by"], played["votes"]), ("Song 1", tag, [tag]))
+            self.assertIn("Wish from Mia", played["why"][1])
+            p.duration, p.position = 200, (50, time.monotonic(), False)
+            await p.play_now(song(2, "rock"))
+            over = next(x for x in lines() if x["event"] == "song over")
+            self.assertEqual((over["song"]["name"], over["seconds"], over["how"]), ("Song 1", 50, "cut short"))
+            self.assertTrue(all((f.stat().st_mode & 0o777) == 0o600 for f in Path(folder).glob("*.jsonl")))
+
     async def test_only_the_secret_address_opens_the_party(self):
         from aiohttp import DummyCookieJar
         from aiohttp.test_utils import TestClient, TestServer
@@ -1748,12 +1804,60 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.ideas = [song(1, "pop", votes=0, decade="1960")]
         with mock.patch.object(p, "_find", mock.AsyncMock(return_value=[])):
             await p._think(Need("pop", songs=3, decade=1960))  # the block is running already
-            self.assertEqual(p.focus["pop"][0], "1960")
+            self.assertEqual(p.scarce, {("pop", 1960)})  # so the block may go beyond its decade
+            self.assertNotIn("pop", p.focus)
+            p.focus["pop"] = ("1960", "")
             await p._think(Need("pop", songs=3))
         self.assertNotIn("pop", p.focus)
         self.assertNotIn(p._pick_decade("pop"), ("", "1960"))
         p.rules = rules(without=("one_decade",))
         self.assertEqual(p._pick_decade("pop"), "")
+
+    async def test_playlists_fill_the_block(self):
+        p = self.party
+        p.rules = rules()
+        p.focus["pop"] = ("1990", "")
+        songs = [song(i, "pop", votes=0, decade="1990") for i in range(2, 8)]
+        for suggest in (mock.AsyncMock(return_value=[]), mock.AsyncMock(side_effect=TimeoutError)):  # it knows nothing or is down
+            p.ideas = [song(1, "pop", votes=0, decade="1990")]
+            with (
+                mock.patch.object(FakeBrain, "suggest", suggest),
+                mock.patch.object(p, "_from_playlists", mock.AsyncMock(return_value=songs)),
+                mock.patch.object(FakeBrain, "genres", {t["uri"]: "pop" for t in songs}),
+            ):
+                self.assertEqual(len(await p._find(Need("pop", songs=3, decade=1990))), 3)
+            self.assertEqual(len(p.ideas), 4)
+
+    def test_no_short_block_for_the_sake_of_one_decade(self):
+        ideas = [song(1, "pop", 100, 0, decade="1990"), *(song(i, "pop", 100 + i, 0, decade="2000") for i in (2, 3, 4))]
+        given = dict(ideas=ideas, auto=("pop", ""), decades={"pop": 1990}, decade=lambda t: int(t["decade"]))
+        short, _ = plan(**given)
+        self.assertEqual(ids(short), [1])  # more of the decade may still be found
+        out, _ = plan(**given, scarce={("pop", 1990)})
+        self.assertEqual(ids(out), [1, 2, 3, 4])
+
+    def test_songs_a_few_years_off_the_decade(self):
+        def near(t, decade):
+            return decade - 5 <= t["year"] <= decade + 14
+
+        def some(*years):
+            return [song(i, "pop", 100 + i, 0, year=y) for i, y in enumerate(years)]
+
+        given = dict(auto=("pop", ""), decades={"pop": 1990}, decade=lambda t: t["year"] // 10 * 10, near=near)
+        out, needs = plan(ideas=some(1984, 1987, 1995, 1999, 2003, 2005), **given)
+        self.assertEqual(([t["year"] for t in out], needs), ([1987, 1995, 1999, 2003], []))
+        self.assertEqual({t["home"] for t in out}, {1990})
+        # The first song was one of the 80s, still the block goes on with the 90s.
+        out, _ = plan(ideas=some(1981, 1994, 1996, 2004), genre="pop", count=1, bpm=90, current=song(9, "pop", 90, year=1987), era=1990, **given)
+        self.assertEqual([t["year"] for t in out], [1994, 1996, 2004])
+
+    async def test_leeway_of_the_decade(self):
+        p = self.party
+        p.rules = rules()
+        with mock.patch.object(p.brain, "year_of", lambda t, sure=False: t["year"], create=True):
+            self.assertEqual([p._near({"year": y}, 1990) for y in (1984, 1985, 2004, 2005)], [False, True, True, False])
+            p.rules = rules(without=("one_decade",))
+            self.assertFalse(p._near({"year": 1989}, 1990))
 
     async def test_search_brings_other_artists(self):
         p = self.party

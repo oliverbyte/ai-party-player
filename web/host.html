@@ -10,7 +10,7 @@
   <p class="dim" id="status"></p>
   <p class="note" id="offline" hidden>Nothing is playing yet. Open the <a id="player" target="_blank" style="color:var(--accent)">big screen</a> on the computer with the speakers and press “Play music here”.</p>
   <p class="note" id="preview" hidden>Test mode: without an Apple key only 30 second previews play. The README explains the setup.</p>
-  <nav class="tabs" aria-label="Areas"><a href="#live">Live</a><a href="#find">Search</a><a href="#party">Party</a><a href="#audience">Audience</a><a href="#genres">Genres</a><a href="#rules">Rules</a></nav>
+  <nav class="tabs" aria-label="Areas"><a href="#live">Live</a><a href="#find">Search</a><a href="#party">Party</a><a href="#audience">Audience</a><a href="#genres">Genres</a><a href="#rules">Rules</a><a href="#diary">Diary</a></nav>
   <div id="msg" class="msg" role="status"></div>
 
   <section id="tab-live">
@@ -65,6 +65,17 @@
       <label>Sort by<select id="sort"><option value="busy">Activity</option><option value="name">Name</option><option value="year">Year of birth</option></select></label>
       <ul id="people"></ul>
     </div>
+  </section>
+
+  <section id="tab-diary" hidden>
+    <p class="dim">Everything that happened: songs with the reasons for them, wishes, votes and what you did as the DJ. It stays on this computer.</p>
+    <div class="props">
+      <label>Evening<select id="day"></select></label>
+      <label>Show<select id="kind"><option value="">Everything</option><option value="songs">Songs</option><option value="guests">Guests</option><option value="dj">DJ</option><option value="autodj">Auto-DJ</option><option value="program">Program</option></select></label>
+    </div>
+    <p id="no-entries" class="dim" hidden>Nothing here yet.</p>
+    <ul id="entries"></ul>
+    <p><button id="older" hidden>Show older entries</button></p>
   </section>
 
   <section id="tab-genres" hidden>
@@ -239,6 +250,7 @@ function open() {
   scrollTo(0, 0);
   run(invite);
   run(audience);
+  run(diary);
   if (now.hash === '#genres') run(drawGenres);
 }
 
@@ -313,6 +325,30 @@ async function audience() {
     el('p', { textContent: g.did }), el('p', { className: 'dim', textContent: g.genres && say('Dances to: {genres}', { genres: g.genres }) }))));
 }
 $('sort').onchange = () => run(audience);
+
+// --- the diary
+let shown = 100;
+const unfoldedEntries = new Set();
+async function diary() {
+  if ($('tab-diary').hidden) return;
+  const day = $('day').value, kind = $('kind').value, newest = $('day').selectedIndex <= 0;
+  const d = await api('/api/host/diary?' + new URLSearchParams({ day: newest ? '' : day, kind, limit: shown }));
+  if (day !== $('day').value || kind !== $('kind').value) return;  // changed meanwhile
+  update($('day'), d.days, () => d.days.map(x => el('option', { value: x, textContent: new Date(x + 'T12:00').toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) })));
+  $('day').value = d.day;
+  $('no-entries').hidden = d.entries.length > 0;
+  $('older').hidden = !d.more;
+  update($('entries'), [d.day, d.entries], () => d.entries.map(e => {
+    const key = `${d.day} ${e.id}`, why = [e.genre_why, ...(e.why || []), e.trace].filter(Boolean);
+    return el('li', { className: 'entry' + (e.bad || e.refused ? ' bad' : '') }, el('time', { className: 'dim', textContent: clock(e.at) }), el('div', {},
+      el('p', {}, e.who && el('span', { className: 'dim', textContent: e.who + ': ' }), el('b', { textContent: e.title })),
+      e.note && el('p', { className: 'why', textContent: e.note }), e.fans && el('p', { className: 'why', textContent: e.fans }), e.refused && el('p', { className: 'why', textContent: e.refused }),
+      why.length > 0 && el('details', { className: 'reasons', open: unfoldedEntries.has(key), ontoggle: x => unfoldedEntries[x.target.open ? 'add' : 'delete'](key) },
+        el('summary', { textContent: e.kind === 'songs' || e.kind === 'autodj' ? say('Why?') : say('Details') }), ...why.map(text => el('p', { textContent: text })))));
+  }));
+}
+$('day').onchange = $('kind').onchange = () => { shown = 100; run(diary); };
+$('older').onclick = () => { shown += 200; run(diary); };
 
 // --- settings. Every property is a list whose first entry leaves the choice to the Auto-DJ.
 const PROPERTIES = ['phase', 'genre', 'decade', 'language', 'occasion', 'country'];
@@ -422,7 +458,7 @@ $('new-genre').onsubmit = async e => {
 
 // --- rules: edited as a copy, saved as a whole
 let rules = await api('/api/host/rules'), draft = structuredClone(rules.items);
-const changed = () => { $('dirty').hidden = JSON.stringify(draft) === JSON.stringify(rules.items); tabs.at(-1).textContent = say('Rules') + ($('dirty').hidden ? '' : ' •'); $('rules-error').textContent = ''; };
+const changed = () => { $('dirty').hidden = JSON.stringify(draft) === JSON.stringify(rules.items); tabs.find(a => a.hash === '#rules').textContent = say('Rules') + ($('dirty').hidden ? '' : ' •'); $('rules-error').textContent = ''; };
 const redraw = () => { drawRules(); changed(); };
 const opened = new Set(); // groups of rules that are unfolded
 
@@ -504,5 +540,6 @@ open();
 poll(refresh);
 poll(settings, 5000);
 poll(audience, 5000);
+poll(diary, 5000);
 </script>
 </html>

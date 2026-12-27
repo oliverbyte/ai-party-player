@@ -40,24 +40,46 @@
   #alert { position: fixed; left: 50%; top: 1em; translate: -50% 0; background: var(--card); margin: 0; }
   /* Soft lights that wander behind everything and swell once per bar. They move even if the computer asks for reduced
      motion: this page is a show for the whole room, and the host wants it. Only transform and opacity change, which costs hardly any power. */
-  #lights { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  /* Every song has colours of its own, which fade into each other. */
+  @property --soft1 { syntax: '<color>'; inherits: true; initial-value: #ffb454; }
+  @property --soft2 { syntax: '<color>'; inherits: true; initial-value: #c0509a; }
+  @property --soft3 { syntax: '<color>'; inherits: true; initial-value: #5f55d6; }
+  @property --glare1 { syntax: '<color>'; inherits: true; initial-value: #ff4d00; }
+  @property --glare2 { syntax: '<color>'; inherits: true; initial-value: #ff1f8f; }
+  @property --glare3 { syntax: '<color>'; inherits: true; initial-value: #2b5cff; }
+  #lights { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; transition: --soft1 5s, --soft2 5s, --soft3 5s, --glare1 5s, --glare2 5s, --glare3 5s; }
   #lights i { position: absolute; left: 50%; top: 50%; width: 70vmax; height: 70vmax; margin: -35vmax; border-radius: 50%; will-change: transform, opacity; animation: 24s linear infinite, swell 1.2s ease-in-out infinite alternate; }
-  #lights i:nth-child(1) { background: radial-gradient(closest-side, #ffb45447, #ffb45420 45%, #ffb45400); animation-name: amber, swell; }
-  #lights i:nth-child(2) { background: radial-gradient(closest-side, #c0509a5c, #c0509a29 45%, #c0509a00); animation-name: plum, swell; animation-duration: 29s, 1.2s; animation-delay: 0s, -.8s; }
-  #lights i:nth-child(3) { background: radial-gradient(closest-side, #5f55d666, #5f55d62e 45%, #5f55d600); animation-name: violet, swell; animation-duration: 35s, 1.2s; animation-delay: 0s, -1.6s; }
+  #lights i:nth-child(1) { background: radial-gradient(closest-side, color-mix(in srgb, var(--soft1) 28%, transparent), color-mix(in srgb, var(--soft1) 12%, transparent) 45%, transparent); animation-name: amber, swell; }
+  #lights i:nth-child(2) { background: radial-gradient(closest-side, color-mix(in srgb, var(--soft2) 36%, transparent), color-mix(in srgb, var(--soft2) 16%, transparent) 45%, transparent); animation-name: plum, swell; animation-duration: 29s, 1.2s; animation-delay: 0s, -.8s; }
+  #lights i:nth-child(3) { background: radial-gradient(closest-side, color-mix(in srgb, var(--soft3) 40%, transparent), color-mix(in srgb, var(--soft3) 18%, transparent) 45%, transparent); animation-name: violet, swell; animation-duration: 35s, 1.2s; animation-delay: 0s, -1.6s; }
   /* The same lights in glaring colours, faded in the more the faster the song is. */
   #lights i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: var(--glare, 0); transition: opacity 3s; }
-  #lights i:nth-child(1)::after { background: radial-gradient(closest-side, #ff4d0080, #ff4d0045 45%, #ff6a0000); }
-  #lights i:nth-child(2)::after { background: radial-gradient(closest-side, #ff1f8fa6, #ff1f8f59 45%, #ff1f8f00); }
-  #lights i:nth-child(3)::after { background: radial-gradient(closest-side, #2b5cffb3, #2b5cff66 45%, #2b5cff00); }
+  #lights i:nth-child(1)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare1) 50%, transparent), color-mix(in srgb, var(--glare1) 27%, transparent) 45%, transparent); }
+  #lights i:nth-child(2)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare2) 65%, transparent), color-mix(in srgb, var(--glare2) 35%, transparent) 45%, transparent); }
+  #lights i:nth-child(3)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare3) 70%, transparent), color-mix(in srgb, var(--glare3) 40%, transparent) 45%, transparent); }
   /* Beams from the ceiling as in a disco, only for fast songs and hard genres. They swing but never flash. */
   #lights b { position: absolute; top: -12vmax; left: var(--at); width: 150vmax; height: 150vmax; margin-left: -75vmax; transform-origin: 50% 0; opacity: var(--beams, 0); transition: opacity 3s; will-change: transform;
     background: conic-gradient(from 173deg at 50% 0, #0000, var(--color) 7deg, #0000 14deg); mask-image: linear-gradient(#000, #0000 65%); -webkit-mask-image: linear-gradient(#000, #0000 65%); animation: swing 9s ease-in-out infinite alternate; }
-  #lights b:nth-of-type(1) { --at: 15%; --color: #ff2f9e; }
-  #lights b:nth-of-type(2) { --at: 40%; --color: #22d3ff; animation-duration: 7s; animation-delay: -3s; }
-  #lights b:nth-of-type(3) { --at: 62%; --color: #2fe08a; animation-duration: 8s; animation-delay: -5s; }
-  #lights b:nth-of-type(4) { --at: 88%; --color: #8a5cff; animation-duration: 10s; animation-delay: -7s; }
+  #lights b:nth-of-type(1) { --at: 15%; --color: var(--glare1); }
+  #lights b:nth-of-type(2) { --at: 40%; --color: var(--glare2); animation-duration: 7s; animation-delay: -3s; }
+  #lights b:nth-of-type(3) { --at: 62%; --color: var(--glare3); animation-duration: 8s; animation-delay: -5s; }
+  #lights b:nth-of-type(4) { --at: 88%; --color: var(--soft1); animation-duration: 10s; animation-delay: -7s; }
   @keyframes swing { from { transform: rotate(-42deg); } to { transform: rotate(42deg); } }
+  /* And a faint pattern of its own. Each moves on by exactly one tile, so there is no seam. */
+  #lights s { position: absolute; inset: -60vmax; opacity: 0; visibility: hidden; transition: opacity 5s, visibility 0s 5s; will-change: transform; animation: 40s linear infinite paused; }
+  #lights s.on { opacity: calc(.4 + .3 * var(--glare, 0)); visibility: visible; transition: opacity 5s; animation-play-state: running; }
+  #lights .bubbles { background: radial-gradient(circle at 25% 30%, color-mix(in srgb, var(--soft1) 26%, transparent) 0 3.2vmax, transparent 3.5vmax), radial-gradient(circle at 70% 65%, color-mix(in srgb, var(--soft2) 30%, transparent) 0 5vmax, transparent 5.4vmax), radial-gradient(circle at 45% 90%, color-mix(in srgb, var(--soft3) 34%, transparent) 0 1.8vmax, transparent 2vmax); background-size: 30vmax 30vmax; animation-name: rise; }
+  #lights .stripes { background: repeating-linear-gradient(115deg, transparent 0 6vmax, color-mix(in srgb, var(--soft2) 24%, transparent) 9vmax, transparent 12vmax 15vmax, color-mix(in srgb, var(--soft3) 28%, transparent) 18vmax, transparent 21vmax 24vmax); animation-name: slide; }
+  #lights .rings { background: repeating-radial-gradient(circle, transparent 0 5vmax, color-mix(in srgb, var(--soft3) 32%, transparent) 6.5vmax, transparent 8vmax 12vmax, color-mix(in srgb, var(--soft1) 22%, transparent) 13.5vmax, transparent 15vmax); animation-name: breathe; animation-direction: alternate; animation-timing-function: ease-in-out; }
+  #lights .rays { background: repeating-conic-gradient(transparent 0 6deg, color-mix(in srgb, var(--soft1) 20%, transparent) 12deg, transparent 18deg 24deg, color-mix(in srgb, var(--soft2) 24%, transparent) 30deg, transparent 36deg 45deg); animation-name: turn; animation-duration: 160s; }
+  #lights .dots { background: radial-gradient(circle, color-mix(in srgb, var(--soft1) 45%, transparent) 0 .35vmax, transparent .5vmax), radial-gradient(circle, color-mix(in srgb, var(--soft3) 55%, transparent) 0 .6vmax, transparent .8vmax) 2.5vmax 2.5vmax; background-size: 5vmax 5vmax; animation-name: drift; }
+  #lights .waves { background: radial-gradient(ellipse 100% 60% at 50% 100%, transparent 60%, color-mix(in srgb, var(--soft3) 34%, transparent) 78%, transparent 96%), radial-gradient(ellipse 100% 60% at 0 50%, transparent 60%, color-mix(in srgb, var(--soft2) 26%, transparent) 78%, transparent 96%), radial-gradient(ellipse 100% 60% at 100% 50%, transparent 60%, color-mix(in srgb, var(--soft2) 26%, transparent) 78%, transparent 96%); background-size: 56vmax 28vmax; animation-name: flow; animation-duration: 70s; }
+  @keyframes rise { to { transform: translateY(-30vmax); } }
+  @keyframes slide { to { transform: translateX(calc(24vmax / sin(115deg))); } }
+  @keyframes breathe { to { transform: scale(1.6); } }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @keyframes drift { to { transform: translate(10vmax, 5vmax); } }
+  @keyframes flow { to { transform: translate(56vmax, 28vmax); } }
   main { text-shadow: 0 0 .12em #131114, 0 0 .3em #131114cc, 0 0 .8em #131114b3; } /* keeps the text readable on any light */
   .label, .dim { color: color-mix(in srgb, var(--text) calc(var(--glare, 0) * 100%), var(--dim)); }
   @keyframes amber { 0%, 100% { transform: translate(-45vw, -40vh); } 25% { transform: translate(5vw, -20vh) scale(1.2); } 50% { transform: translate(40vw, -45vh); } 75% { transform: translate(0, 15vh) scale(.85); } }
@@ -65,7 +87,7 @@
   @keyframes violet { 0%, 100% { transform: translate(-15vw, 50vh) scale(1.1); } 25% { transform: translate(-45vw, 0) scale(.9); } 50% { transform: translate(5vw, 0); } 75% { transform: translate(45vw, 45vh) scale(1.2); } }
   @keyframes swell { from { opacity: 1; } to { opacity: var(--low, .8); } }
 </style>
-<div id="lights" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b></div>
+<div id="lights" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b><s class="bubbles"></s><s class="stripes"></s><s class="rings"></s><s class="rays"></s><s class="dots"></s><s class="waves"></s></div>
 <main>
   <div><p class="label"><b id="party"></b><span id="kicker"></span></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
   <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><p id="wisher" hidden></p><div id="progress"><div></div></div></div></div>
@@ -98,6 +120,29 @@ function liven(bpm, genre) {
   root.setProperty('--beams', (.6 * part(115, 165)).toFixed(2));
 }
 
+/* Colours of the lights: three soft ones and the same places in glaring colours for fast and hard songs. */
+const COLOURS = [
+  ['#ffb454', '#c0509a', '#5f55d6', '#ff4d00', '#ff1f8f', '#2b5cff'], // dusk
+  ['#3fc6b0', '#3f7fd6', '#7a5ae0', '#00e0b0', '#0a8cff', '#7a2bff'], // sea
+  ['#ff8a5c', '#e0507a', '#a04fc4', '#ff5a1f', '#ff1f5a', '#b01fff'], // sunset
+  ['#8fc95a', '#35a88a', '#3a6fc0', '#8aff1f', '#00d68f', '#1f7dff'], // northern lights
+  ['#f07ab8', '#8a6cf0', '#4aa8e0', '#ff3fb4', '#7a3fff', '#1fc4ff'], // candy
+  ['#f0c050', '#e07a45', '#b0455a', '#ffc21f', '#ff6a00', '#ff1f3f'], // fire
+  ['#5ad0e8', '#d05ac0', '#5a60e0', '#1fe8ff', '#ff1fd0', '#3f3fff'], // neon
+];
+/* A song always looks the same, but never like the one before. */
+let dressed, colours = -1, pattern = -1;
+function dress(uri) {
+  if (!uri || uri === dressed) return;
+  dressed = uri;
+  const sum = [...uri].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt()) >>> 0, 7), number = Math.imul(sum ^ sum >>> 15, 0x9e3779b1) >>> 0, patterns = $('lights').querySelectorAll('s');
+  const other = (n, all, before) => n % all === before ? (n + 1) % all : n % all;
+  colours = other(number, COLOURS.length, colours);
+  pattern = other(number >>> 16, patterns.length, pattern);
+  COLOURS[colours].forEach((c, i) => $('lights').style.setProperty(`--${i < 3 ? 'soft' : 'glare'}${i % 3 + 1}`, c));
+  patterns.forEach((p, i) => p.classList.toggle('on', i === pattern));
+}
+
 // Full screen by button, by the key F or by a double click. The button and the mouse pointer hide while the mouse rests.
 const root = document.documentElement;
 const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {});
@@ -117,6 +162,7 @@ wake();
 
 poll(async () => {
   const s = await getState(), c = s.current;
+  dress(c?.uri);
   liven(s.paused ? 70 : c?.bpm, s.paused ? '' : c?.genre);
   const genre = c ? GENRES[c.genre] : say('Starting soon');
   $('party').textContent = s.title || (c ? '' : 'AI Party Player');

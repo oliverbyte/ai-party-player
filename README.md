@@ -27,6 +27,7 @@ Switzerland, but the country can be changed.
 | `tunnel.py` | Optional public address through Cloudflare |
 | `tempo.py` | Measures the tempo of songs Deezer does not know |
 | `music.py` | Apple Music search, charts and token |
+| `journal.py` | Diary of the parties in `logs/` |
 | `push.py` | Notifications on the phones of the guests |
 | `web/` | Guest page, host page, big screen and player |
 | `site/` | The website, built and published on every push |
@@ -93,9 +94,21 @@ cloudflared tunnel route dns party party.example.com
 Then set `TUNNEL_NAME=party` and `PUBLIC_URL=https://party.example.com` in `.env`. The keys of the tunnel stay in
 `~/.cloudflared`, do not share them.
 
-The host page has six areas: **Live** (phase, genre, decade, language, volume and the plan), **Search** (find,
+The host page has seven areas: **Live** (phase, genre, decade, language, volume and the plan), **Search** (find,
 wish or play a song), **Party** (occasion, country, QR codes and links, playlist),
-**Audience** (years of birth, genres and what each guest did, ✕ removes a guest), **Genres** and **Rules**.
+**Audience** (years of birth, genres and what each guest did, ✕ removes a guest), **Genres**, **Rules** and
+**Diary** (everything that happened, by evening and kind).
+
+### Diary
+
+`logs/` holds one file per evening with one JSON object per line: every song with the reasons for it, how long it was heard, wishes,
+votes, searches (also refused ones and why), everything the DJ did, changed rules, planned genres and the messages of the program. It is
+meant for finding errors and for improving the Auto-DJ later, for example with a language model. The files stay on this computer
+and are never deleted by the app. The host page shows them under **Diary**. Guests appear under a tag, their names and years of birth only where they sign up.
+
+```sh
+jq -c 'select(.event == "song") | [.at, .song.artists, .song.name, .why]' logs/2027-01-01.jsonl
+```
 
 ## How songs are arranged
 
@@ -122,8 +135,10 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
    nothing else is available. Then music is better than silence.
 5. **The same title never plays twice**, not even as another version or by another artist.
 6. **No artist twice in one block**, not even as a guest on another song. Further wishes wait for the next block.
-7. **One decade per block**: the one set by the host, else that of the top wish or one the Auto-DJ chooses. Only the last
-   song may be from another decade, as a bridge to the next block. Wishes from other decades take that place or wait.
+7. **One decade per block**: the one set by the host, else that of the top wish or one the Auto-DJ chooses. Songs may be
+   up to 5 years older or newer (adjustable). If there are too few, other decades fill the block rather than leaving it
+   short. Only the last song may be from another decade, as a bridge to the next block. Wishes from other decades take
+   that place or wait.
 
 The host page lists the rest of the running block and all later blocks. Drag songs within their block to change
 the order, which then outranks tempo and votes until that block is over.
@@ -157,7 +172,7 @@ The plan is recalculated after every wish, vote and rule change. The host page s
 expected time and every reason for each song: selection, phase, genre, decade, language, how well known it is,
 original or cover, version and order. The big screen only shows the current genre, decade and song, who wished or voted for it and
 after how many songs which genre comes next, and how many guests are active: those who had the guest page
-open in the last 10 minutes.
+open in the last 10 minutes. Every song has its own colours and moving pattern in the background, livelier the faster it is.
 
 ### Rules
 

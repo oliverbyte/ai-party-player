@@ -60,6 +60,7 @@ legend { padding: 0; margin-bottom: 8px; }
 .chip:has(:checked) { border-color: var(--accent); color: var(--accent); }
 .tabs { position: sticky; top: 0; z-index: 1; display: flex; margin: 12px -16px 0; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .tabs a { flex: 1; padding: 13px 4px; text-align: center; color: var(--dim); text-decoration: none; border-bottom: 2px solid transparent; }
+@media (max-width: 500px) { .tabs { overflow-x: auto; } .tabs a { flex: 1 0 auto; padding: 13px 3px; font-size: 13px; } }
 .tabs a[aria-current] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 /* The parts of the guest page */
 .page:has(.slide) { padding-top: 0; padding-bottom: 40px; }
@@ -97,8 +98,6 @@ legend { padding: 0; margin-bottom: 8px; }
 #bell p { margin: 8px 0 0; }
 .thanks .offer { display: block; margin-top: 10px; }
 #about { margin: 6px 0 0; color: var(--dim); }
-#kind { margin-top: 12px; }
-#kind summary { font-size: 16px; font-weight: 400; color: var(--accent); padding: 6px 0; }
 .props { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 8px; margin-bottom: 8px; }
 select.set { border-color: var(--accent); color: var(--accent); }
 #groups details { margin: 0; border-top: 1px solid var(--line); }
@@ -142,3 +141,11 @@ select.set { border-color: var(--accent); color: var(--accent); }
 @keyframes pop { from { opacity: 0; transform: translateY(30px) scale(.9); } }
 @keyframes confetti { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(260deg); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.4), 40px) rotate(620deg); } }
 @media (prefers-reduced-motion: reduce) { .thanks, .thanks > i { animation: none; } }
+
+/* the diary */
+.entry { display: flex; gap: 12px; align-items: baseline; }
+.entry > time { flex: none; min-width: 5ch; font-variant-numeric: tabular-nums; }
+.entry > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.entry p { margin: 0; }
+.entry details p { margin: 4px 0; white-space: pre-wrap; }
+.entry.bad { border-left: 3px solid var(--accent); padding-left: 10px; }

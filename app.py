@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import secrets
@@ -14,6 +15,7 @@ import segno
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 import genres
+import journal
 import lang
 import push
 import tunnel
@@ -27,6 +29,7 @@ HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8420"))
 WEB = ROOT / "web"
 TUNNEL = os.getenv("TUNNEL", "").casefold() in ("1", "on", "true", "yes")
+SIGNED_UP = web.RequestKey("signed up", str)  # a guest who has just joined, for the diary
 
 MUSIC = web.AppKey("music", Music)
 PARTY = web.AppKey("party", Party)
@@ -126,14 +129,50 @@ async def guard(request: web.Request, handler):
         if request.path.startswith("/api/host/") and not is_admin(request):
             raise UserError("Only the DJ may do that")
         response = await handler(request)
+        await note(request, response)
         if not response.prepared:  # else Cloudflare and browsers keep old pages
             response.headers["X-Robots-Tag"] = "noindex"
             response.headers.setdefault("Cache-Control", "no-store" if request.path.startswith("/api/") else "private, no-cache")
         return response
     except UserError as e:
+        await note(request, error=e)
         return web.json_response({"error": str(e)}, status=400)
     except (TimeoutError, ClientError):
         return web.json_response({"error": word("Apple Music cannot be reached")}, status=502)
+
+
+ACTIONS = {"/api/search": "q", "/api/proposals": ""}  # reading, but worth a line in the diary
+
+
+async def note(request: web.Request, answer: web.StreamResponse | None = None, error: UserError | None = None):
+    """What a guest or the DJ did, and how it went, for the diary. Nobody has to wait or fail because of it."""
+    try:
+        await _note(request, answer, error)
+    except Exception:
+        logging.exception("Diary")
+
+
+async def _note(request: web.Request, answer: web.StreamResponse | None, error: UserError | None):
+    path = request.path
+    if request.method != "POST" and path not in ACTIONS:
+        return
+    party, what = request.app[PARTY], {}
+    with contextlib.suppress(ValueError, web.HTTPException):
+        what = dict(request.query) if request.method != "POST" else await body(request)
+    if path == "/api/push":
+        what = {"on": what.get("off") is not True}  # the address on the phone is a secret of the guest
+    elif path == "/api/host/rules":
+        what = {}  # save_rules() notes what changed
+    known = request.app[MUSIC].known
+    if isinstance(uri := what.pop("uri", None), str):
+        what["song"] = journal.song(known.get(uri, {"uri": uri[:60]}))
+    if isinstance(uris := what.pop("uris", None), list):
+        what["songs"] = [known[u]["name"] if u in known else u for u in uris[:50] if isinstance(u, str)]
+    if request.method != "POST" and answer is not None and isinstance(getattr(answer, "text", None), str):
+        what["found"] = [f"{t['artists']} - {t['name']}" for t in json.loads(answer.text) if isinstance(t, dict) and "name" in t]
+    guest = party.known_as(request.get(SIGNED_UP, "")) or guest_id(request)
+    who = "dj" if path.startswith("/api/host/") else party.tag(guest) if guest in party.guests else "new guest"
+    journal.write("dj" if who == "dj" else "guest", who=who, did=path.removeprefix("/api/").removeprefix("host/"), what=what, refused=error and error.text)
 
 
 async def body(request: web.Request) -> dict:
@@ -286,6 +325,7 @@ async def join(request: web.Request):
     guest = request.cookies.get(GUEST_COOKIE, "")[:40] or secrets.token_urlsafe(12)  # of this device
     data = await body(request)
     request.app[PARTY].join(guest, str(data.get("name") or ""), data.get("year"), data.get("genres"))
+    request[SIGNED_UP] = guest
     response = ok()
     response.set_cookie(GUEST_COOKIE, guest, max_age=2 * 86400, httponly=True, samesite="Lax", secure=is_tunnel(request))
     return response
@@ -397,6 +437,20 @@ async def host_crowd(request: web.Request):
     return web.json_response(request.app[PARTY].crowd())
 
 
+@routes.get("/api/host/diary")
+async def host_diary(request: web.Request):
+    """What happened on an evening, the latest first. Like the whole host page only for this network."""
+    party, days = request.app[PARTY], journal.days()
+    day = request.query.get("day") or (days[0] if days else "")
+    try:
+        limit = min(max(int(request.query.get("limit", journal.SHOWN)), 1), 5000)
+    except ValueError:
+        raise web.HTTPBadRequest from None
+    names = {party.tag(k): g["name"] for k, g in party.guests.items()}
+    entries, more = journal.read(day, request.query.get("kind", ""), limit, names)
+    return web.json_response({"days": days, "day": day, "entries": tell(entries), "more": more})
+
+
 @routes.post("/api/host/guest/remove")
 async def host_remove_guest(request: web.Request):
     request.app[PARTY].remove_guest(str((await body(request)).get("id") or ""))
@@ -498,7 +552,13 @@ async def save_rules(request: web.Request):
     """The whole list, in the order that shall count. "reset" brings back the defaults."""
     party, data = request.app[PARTY], await body(request)
     items = DEFAULT if data.get("reset") is True else data.get("items")
+    before = {r["id"]: r for r in party.rules.items}
     party.rules.replace(items, data.get("version"))
+    after = {r["id"]: r for r in party.rules.items}
+    journal.write(
+        "rules", changed=[r for k, r in after.items() if before.get(k) != r], removed=[r for k, r in before.items() if k not in after],
+        order=[r["kind"] for r in party.rules.items if r["on"]],
+    )  # fmt: skip
     party.forget_ideas()
     return web.json_response(party.rules.describe())
 
@@ -549,6 +609,7 @@ async def player_socket(request: web.Request):
     await ws.prepare(request)
     party = request.app[PARTY]
     await party.connect(ws)
+    journal.write("big screen connected")
     try:
         async for frame in ws:
             if frame.type == WSMsgType.TEXT:
@@ -558,6 +619,7 @@ async def player_socket(request: web.Request):
                         await party.report(msg)
     finally:
         party.disconnect(ws)
+        journal.write("big screen gone")
     return ws
 
 
@@ -578,11 +640,13 @@ async def lifespan(app: web.Application):
         except UserError as e:
             sys.exit(str(e))
         app[PARTY] = party = Party(music, Brain(http, rules), rules)
+        journal.write("app started", settings=party.settings, guests=len(party.guests), rules=[r for r in rules.items if r["on"]])
         task = asyncio.create_task(party.run())
         yield
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         party.save()
+        journal.write("app stopped")
 
 
 async def close_player(app: web.Application):
@@ -601,6 +665,7 @@ def build() -> web.Application:
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    journal.start()
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     print(f"Host:   http://127.0.0.1:{PORT}/admin")
     print(f"Screen: http://127.0.0.1:{PORT}/party/{event_key()}/screen")
