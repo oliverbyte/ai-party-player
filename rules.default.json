@@ -1,0 +1,314 @@
+[
+  {
+    "kind": "block_max",
+    "on": true,
+    "params": {
+      "n": 4
+    }
+  },
+  {
+    "kind": "block_min",
+    "on": true,
+    "params": {
+      "n": 4
+    }
+  },
+  {
+    "kind": "no_same_genre",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "one_artist",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "no_repeat",
+    "on": true,
+    "params": {
+      "hours": 12
+    }
+  },
+  {
+    "kind": "party_only",
+    "on": true,
+    "params": {
+      "n": 1
+    }
+  },
+  {
+    "kind": "no_far_right",
+    "on": true,
+    "params": {
+      "artists": [
+        "Landser",
+        "Lunikoff",
+        "Die Lunikoff Verschwörung",
+        "Stahlgewitter",
+        "Kategorie C",
+        "Makss Damage",
+        "Sleipnir",
+        "Kraftschlag",
+        "Endstufe",
+        "Spreegeschwader",
+        "Sturmwehr",
+        "Weisse Wölfe",
+        "Hauptkampflinie",
+        "Frontalkraft",
+        "Hassgesang",
+        "Oidoxie"
+      ]
+    }
+  },
+  {
+    "kind": "same_crowd",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "phase_waits",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "guest_max",
+    "on": true,
+    "params": {
+      "n": 3
+    }
+  },
+  {
+    "kind": "vote_out",
+    "on": true,
+    "params": {
+      "n": 2
+    }
+  },
+  {
+    "kind": "era_mix",
+    "on": true,
+    "params": {
+      "own": 40
+    }
+  },
+  {
+    "kind": "guest_taste",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "no_sad",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "late",
+    "on": true,
+    "params": {
+      "from": "00:00",
+      "to": "06:00",
+      "genres": [
+        "techno",
+        "dnb",
+        "metal",
+        "ballermann"
+      ],
+      "every": 3
+    }
+  },
+  {
+    "kind": "genre_related",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "genre_smooth",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "genre_votes",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "genre_dance",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "genre_oldest",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "genre_mood",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "genre_rest",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "song_votes",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "song_fair",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "song_known",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "song_oldest",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "order_modern",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "order_tempo",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "order_votes",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "version_remake",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "version_original",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "version_studio",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "version_radio",
+    "on": true,
+    "params": {}
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Private Feier (Hochzeit, Geburtstag, Silvester) mit mehreren Generationen: Partyklassiker und Lieblingssongs des eingestellten Landes zum Tanzen und Mitsingen, kein reines Club- oder Festivalset.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Zum Anfang der Party moderne Gute-Laune-Songs der letzten Jahre spielen. Es soll frisch klingen, nicht nach der immer gleichen klassischen Party. Klassiker kommen später.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Hauptziel ist es, möglichst lange möglichst viele Leute auf der Tanzfläche zu halten.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Der Abend baut sich auf: beim Ankommen und Essen zurückhaltend, dann Aufwärmen, dann volle Tanzfläche, zum Schluss Ausklang. Entscheide live nach Stimmung, Wünschen und Anlass, nicht nach festen Uhrzeiten.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Die größten Hits nicht zu früh verspielen, sondern für die volle Tanzfläche und die letzte Stunde aufheben.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Auf der Tanzfläche Songs mit einfachem, bekanntem Refrain bevorzugen, den alle sofort mitsingen können.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Zwischen den Generationen abwechseln. Ältere Gäste schon früh am Abend bedienen und nicht bis Mitternacht warten lassen.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Geburtstag: Viel Musik aus der Jugend des Geburtstagskindes spielen, also aus der Zeit, als es 16 bis 25 war.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Hochzeit: Nach dem Eröffnungstanz Songs spielen, die alle Generationen auf die Tanzfläche holen. Später gern auch Paartänze und Hits in der Landessprache zum Mitsingen.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Silvester: Kurz vor Mitternacht die großen Hits, zum Jahreswechsel Neujahrslieder und Hymnen, danach Partyhits.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Energie in Wellen: Nach mehreren energiereichen Blöcken folgt ein ruhigerer zum Durchatmen, danach geht es höher hinaus als zuvor.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Genrewechsel abfedern: Der erste Song eines neuen Blocks ist sehr bekannt und passt noch zur Stimmung davor.",
+      "wishes": false
+    }
+  },
+  {
+    "kind": "text",
+    "on": true,
+    "params": {
+      "text": "Was gut ankommt, bald wieder aufgreifen: Genres mit vielen Stimmen kehren nach einer Pause öfter zurück.",
+      "wishes": false
+    }
+  }
+]

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leinwand</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+<style>
+  body { font-size: clamp(16px, 1.4vw, 34px); }
+  main { display: flex; flex-direction: column; min-height: 100vh; padding: 3vw 4vw; gap: 2.2em; }
+  .label { color: var(--dim); font-size: 1.2em; margin: 0; }
+  #genre { font-size: clamp(48px, 10.5vw, 260px); line-height: 1; letter-spacing: -.02em; margin: .08em 0 0; color: var(--accent); text-wrap: balance; overflow-wrap: break-word; }
+  #url { overflow-wrap: anywhere; max-width: 22em; }
+  #decade { color: var(--text); white-space: nowrap; }
+  #genre.long { font-size: clamp(40px, 7vw, 180px); }
+  #current { display: flex; gap: 1.4em; align-items: center; }
+  #current > div { flex: 1; min-width: 0; }
+  #cover { width: 8.5em; height: 8.5em; border-radius: 10px; background: #2a252d; object-fit: cover; flex: none; }
+  #title { font-size: 1.9em; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+  #artist { font-size: 1.2em; margin: .2em 0 0; }
+  #progress { height: 6px; border-radius: 3px; background: var(--line); margin-top: 1.1em; overflow: hidden; }
+  #progress div { height: 100%; background: var(--accent); width: 0; }
+  .foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 2em; justify-content: space-between; align-items: flex-end; }
+  #next { font-size: clamp(30px, 4.2vw, 110px); line-height: 1.1; font-weight: 700; margin: .1em 0 0; }
+  .invite { display: flex; gap: 1.2em; align-items: center; }
+  .invite svg { width: 9.5em; height: auto; border-radius: 8px; display: block; }
+  .invite b { font-size: 1.3em; }
+  .invite p { margin: .2em 0 0; }
+  .invite #guests { margin: 0 0 .5em; font-size: 1.3em; color: var(--accent); }
+  .dim { font-size: .9em; }
+  #start { position: fixed; right: 1.2em; top: 1.2em; }
+  #alert { position: fixed; left: 50%; top: 1em; translate: -50% 0; background: var(--card); margin: 0; }
+</style>
+<main>
+  <div><p id="kicker" class="label"></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
+  <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><div id="progress"><div></div></div></div></div>
+  <div class="foot">
+    <div id="coming"><p id="until" class="label"></p><p id="next"></p></div>
+    <div class="invite"><div id="code"></div><div><p id="guests" hidden></p><b>Scannen und Song wünschen</b></div></div>
+  </div>
+</main>
+<p id="alert" class="note" role="alert" hidden></p>
+<button id="start" class="main" hidden>Musik hier abspielen</button>
+<script type="module">
+import { $, GENRES, api, getState, update, poll } from '/web/common.js';
+import { prepare, start } from '/web/player.js';
+
+const alertText = text => { $('alert').textContent = text; $('alert').hidden = !text; };
+
+poll(async () => {
+  const s = await getState(), c = s.current;
+  const genre = c ? GENRES[c.genre] : 'Gleich geht’s los';
+  $('kicker').textContent = [s.paused ? 'Pause' : c ? 'Jetzt' : s.occasion || 'AI Party Player', c && s.phase].filter(Boolean).join(' · ');
+  const decade = c ? c.decade || s.decade : '';
+  $('genre-name').textContent = genre;
+  $('decade').textContent = decade;
+  $('genre').className = (genre + decade).length > 13 ? 'long' : '';
+  $('title').textContent = c ? c.name : 'Wünsch dir den ersten Song';
+  $('artist').textContent = c ? c.artists : '';
+  $('cover').hidden = !c?.cover;
+  if (c?.cover && $('cover').src !== c.cover) $('cover').src = c.cover;
+  $('progress').hidden = !c;
+  $('progress').firstChild.style.width = c && s.duration ? `${Math.min(s.position / s.duration * 100, 100)}%` : 0;
+  $('guests').hidden = !s.active;
+  $('guests').textContent = `${s.active} ${s.active === 1 ? 'Gast' : 'Gäste'} gerade aktiv`;
+  const next = s.upcoming.find(t => t.pos === 1);
+  const left = s.upcoming.indexOf(next); // songs of the running block before it
+  $('until').textContent = !next || !c ? 'Als Nächstes' : left === 0 ? 'Nach diesem Song' : `Noch ${left} ${left === 1 ? 'weiterer Song' : 'weitere Songs'}, dann`;
+  $('coming').hidden = !next && !s.searching;
+  $('next').textContent = next ? GENRES[next.genre] : 'wird ausgesucht …';
+}, 1000);
+// The address in the browser follows a new party, so that the page can be loaded again.
+poll(async () => { const i = await api('/api/invite'); history.replaceState(null, '', i.path + '/screen'); update($('code'), i.svg, () => []); if (!$('code').firstChild) $('code').innerHTML = i.svg; }, 30000);
+
+if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+  try {
+    const music = await prepare(await api('/api/host/player'));
+    $('start').hidden = false;
+    $('start').onclick = async () => {
+      $('start').disabled = true;
+      try {
+        await start(music, (text, over) => { alertText(text); if (over) { $('start').hidden = false; $('start').disabled = false; $('start').onclick = () => location.reload(); } });
+        $('start').hidden = true;
+      } catch (e) { alertText(e?.message || String(e)); $('start').disabled = false; }
+    };
+  } catch (e) { alertText(e?.message || String(e)); }
+}
+</script>
+</html>

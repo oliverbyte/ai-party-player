@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wünsch dir was</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+<div class="page">
+  <h1 id="hello">Wünsch dir was</h1>
+  <p class="dim" id="occasion"></p>
+  <p><button id="edit" hidden>Meine Angaben ändern</button></p>
+  <form id="join" hidden>
+    <p>Dein Name steht bei deinen Wünschen. Jahrgang, Genres und wie aktiv du bist, sieht nur der DJ.</p>
+    <label>Name<input id="name" maxlength="24" autocomplete="given-name" required></label>
+    <label style="display:block;margin:12px 0">Jahrgang<input id="year" type="number" inputmode="numeric" min="1920" max="2023" placeholder="z. B. 1985" autocomplete="bday-year" required></label>
+    <fieldset><legend>Dazu tanze ich garantiert</legend><div id="dances" class="wrap"></div></fieldset>
+    <div class="line"><button class="main" id="send">Los</button><button type="button" id="cancel" hidden>Abbrechen</button></div>
+  </form>
+  <form id="search" hidden><div class="line">
+    <input id="q" type="search" placeholder="Lied oder Interpret" aria-label="Lied suchen" required><button class="main">Suchen</button>
+  </div></form>
+  <details id="kind" hidden><summary>Kein Song im Kopf?</summary>
+    <form id="kinds"><p class="dim">Wähl, was du hören willst, der Auto-DJ richtet sich bei den nächsten Songs danach.</p>
+      <div class="props"><label>Genre<select name="genre"></select></label><label>Jahrzehnt<select name="decade"></select></label><label>Sprache<select name="language"></select></label></div>
+      <button class="main">Wünschen</button></form>
+  </details>
+  <div id="msg" class="msg" role="status"></div>
+  <ul id="general"></ul>
+  <ul id="results"></ul>
+  <section id="party" hidden>
+    <section id="running" hidden><h2 id="running-title">Läuft gerade</h2><ul id="playing"></ul></section>
+    <h2>Als Nächstes</h2>
+    <p class="dim">Stimm mit ▲ oder ▼ über alle Songs ab. Viele Stimmen bringen Song und Genre nach vorn, Gegenstimmen nach hinten.</p>
+    <ul id="upcoming"></ul>
+    <h2 id="later" hidden>Wartet noch</h2>
+    <ul id="waiting"></ul>
+  </section>
+</div>
+<div class="bar"><div id="now"></div></div>
+<script type="module">
+import { $, GENRES, api, getState, run, el, clock, song, blocks, update, poll } from '/web/common.js';
+
+const act = (path, t, done, more) => run(async () => { const r = await api(path, { uri: t.uri, ...more }); if (done) $('msg').textContent = done(r); await refresh(); });
+
+const wish = t => song(t, el('button', { className: 'main', textContent: 'Wünschen', ariaLabel: `${t.name} wünschen`, onclick: e => {
+  e.target.disabled = true;
+  act('/api/wish', t, r => {
+    $('results').replaceChildren();
+    return r.voted ? `„${t.name}“ war schon gewünscht, deine Stimme zählt jetzt mit.`
+      : `„${r.name || t.name}“ ist dabei (${GENRES[r.genre]}${r.opens ? `, ab ${r.opens} Uhr` : ''}).`;
+  }).finally(() => e.target.disabled = false);
+} }));
+
+function planned(t) {
+  const label = t.starts ? `ca. ${clock(t.starts)}` : '';
+  const line = { ...t, why: t.why.slice(0, 1), artists: [t.artists, label].filter(Boolean).join(' · ') };
+  const tally = `${t.votes} dafür${t.downs ? `, ${t.downs} dagegen` : ''}`;
+  if (t.mine) return song({ ...line, why: [...line.why.slice(0, 1).filter(w => !w.startsWith('Wunsch von')), `Dein Wunsch, ${tally}`] }, el('button', { textContent: 'Zurückziehen', onclick: () => act('/api/withdraw', t) }));
+  const button = (sign, n, mine, way, text) => el('button', { textContent: `${sign} ${n}`, ariaPressed: String(mine), title: mine ? 'Stimme zurücknehmen' : text,
+    ariaLabel: `${text}: ${t.name}, bisher ${n}`, onclick: () => act('/api/vote', t, null, { vote: mine ? 0 : way }) });
+  return song(line, el('div', { className: 'votes' }, button('▲', t.votes, t.voted, 1, 'Dafür stimmen'), button('▼', t.downs, t.down, -1, 'Dagegen stimmen')));
+}
+
+let profile = null, editing = false;
+
+/* Shows the sign-up form again, filled with what the guest entered before. */
+function edit(on) {
+  editing = on;
+  $('msg').textContent = '';
+  if (on && profile) {
+    $('name').value = profile.name || '';
+    $('year').value = profile.year || '';
+    $('dances').querySelectorAll('input').forEach(i => i.checked = (profile.genres || []).includes(i.value));
+  }
+  $('send').textContent = on ? 'Speichern' : 'Los';
+  return refresh();
+}
+
+async function refresh() {
+  const s = await getState();
+  profile = s.profile;
+  const form = editing || !s.name;
+  $('join').hidden = !form;
+  $('cancel').hidden = !editing;
+  $('edit').hidden = $('search').hidden = $('kind').hidden = $('results').hidden = $('general').hidden = $('party').hidden = form;
+  $('hello').textContent = s.name ? `Hallo ${s.name}, was willst du hören?` : 'Wünsch dir was';
+  $('occasion').textContent = s.occasion;
+  $('running').hidden = !s.current;
+  $('running-title').textContent = s.paused ? 'Gerade pausiert' : 'Läuft gerade';
+  update($('playing'), s.current, () => s.current ? [song({ ...s.current, why: s.current.reasons,
+    artists: [s.current.artists, GENRES[s.current.genre], s.current.decade].filter(Boolean).join(' · ') })] : []);
+  update($('general'), s.kinds, () => s.kinds.map(k => el('li', { className: k.done ? 'song met' : 'song' },
+    el('div', { className: 'text' }, el('b', { textContent: `${k.done ? '✓ ' : ''}${k.name}` }), el('span', { className: 'dim', textContent: k.status })),
+    el('button', { textContent: k.done ? 'OK' : 'Zurückziehen', ariaLabel: `${k.name} ${k.done ? 'ausblenden' : 'zurückziehen'}`, onclick: () => run(async () => { await api('/api/withdraw/kind', { id: k.id }); await refresh(); }) }))));
+  // Start times move by the second, the minute is all that is shown.
+  const list = s.upcoming.map(t => ({ ...t, starts: Math.round(t.starts / 60) * 60 }));
+  update($('upcoming'), list, () => list.length ? blocks(list, planned) : [el('li', { className: 'dim', textContent: 'Noch nichts geplant, wünsch dir etwas.' })]);
+  $('later').hidden = !s.waiting.length;
+  update($('waiting'), s.waiting, () => s.waiting.map(planned));
+  update($('now'), s.current, () => [s.current ? song({ ...s.current, why: [] }) : el('span', { className: 'dim', textContent: 'Gleich geht’s los' })]);
+}
+
+$('dances').append(...Object.entries(await api('/api/dances')).map(([value, name]) =>
+  el('label', { className: 'chip' }, el('input', { type: 'checkbox', value }), name)));
+for (const [name, choices] of Object.entries(await api('/api/kinds'))) $('kinds').elements[name].append(
+  el('option', { value: '', textContent: 'Egal' }), ...Object.entries(choices).map(([value, text]) => el('option', { value, textContent: text })));
+$('kinds').onsubmit = e => { e.preventDefault(); run(async () => {
+  await api('/api/wish/kind', Object.fromEntries(new FormData($('kinds'))));
+  $('kind').open = false; $('kinds').reset();
+  $('msg').textContent = 'Danke, der Auto-DJ berücksichtigt das bei den nächsten Songs.';
+  await refresh();
+}); };
+$('year').max = new Date().getFullYear() - 3;
+$('edit').onclick = () => run(() => edit(true));
+$('cancel').onclick = () => run(() => edit(false));
+$('join').onsubmit = e => { e.preventDefault(); run(async () => { await api('/api/join', { name: $('name').value, year: +$('year').value,
+  genres: [...$('dances').querySelectorAll('input:checked')].map(i => i.value) }); const changed = editing; await edit(false); if (changed) $('msg').textContent = 'Gespeichert'; else $('q').focus(); }); };
+$('search').onsubmit = e => { e.preventDefault(); run(async () => {
+  const found = await api('/api/search?q=' + encodeURIComponent($('q').value));
+  $('results').replaceChildren(...found.map(wish));
+  if (!found.length) $('msg').textContent = 'Nichts gefunden';
+}); };
+poll(refresh);
+</script>
+</html>

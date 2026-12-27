@@ -1,0 +1,6 @@
+[project]
+name = "ai-party-player"
+version = "0.1.0"
+description = "Party jukebox for Apple Music with votes and an Auto-DJ that explains itself"
+requires-python = ">=3.12"
+dependencies = ["aiohttp>=3.14.5", "numpy>=2.1", "pyjwt[crypto]>=2.10", "python-dotenv>=1.0", "segno>=1.6"]

@@ -1,0 +1,541 @@
+"""Web server of the party jukebox: guest page, host page, big screen with the player."""
+
+import asyncio
+import contextlib
+import logging
+import os
+import secrets
+import socket
+import string
+import sys
+from urllib.parse import urlsplit
+
+import segno
+from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
+
+import genres
+import tunnel
+from brain import Brain
+from music import MARKET, ROOT, SONG_URI, Music, UserError
+from party import HOME, Party
+from rules import COUNTRIES, DECADES, DEFAULT, GENRE_NAMES, LANGUAGES, NOT_DANCED, OCCASIONS, PHASES, RULES_FILE, Rules
+
+HOST = os.getenv("HOST", "0.0.0.0")
+PORT = int(os.getenv("PORT", "8420"))
+WEB = ROOT / "web"
+TUNNEL = os.getenv("TUNNEL", "").casefold() in ("1", "on", "true", "yes")
+
+MUSIC = web.AppKey("music", Music)
+PARTY = web.AppKey("party", Party)
+routes = web.RouteTableDef()
+
+ADMIN_FILE = ROOT / ".admin-key"
+ADMIN_COOKIE = "party_admin"
+GUEST_COOKIE = "party_guest"
+EVENT_FILE = ROOT / ".event-key"  # the secret part of the address, a new one for each party
+EVENT_COOKIE = "party_event"
+
+
+def admin_key() -> str:
+    if not ADMIN_FILE.exists():
+        ADMIN_FILE.touch(mode=0o600)
+        ADMIN_FILE.write_text(secrets.token_urlsafe(16))
+    return ADMIN_FILE.read_text().strip()
+
+
+def event_key(new: bool = False) -> str:
+    if new or not EVENT_FILE.exists():
+        EVENT_FILE.touch(mode=0o600)
+        EVENT_FILE.write_text("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(22)))
+    return EVENT_FILE.read_text().strip()
+
+
+def same(a: str, b: str) -> bool:
+    return secrets.compare_digest(a.encode(), b.encode())
+
+
+def is_invited(request: web.Request) -> bool:
+    """Whether the visitor came with the address of this party, or is known already."""
+    return is_admin(request) or same(request.cookies.get(EVENT_COOKIE, ""), event_key()) or guest_id(request) in request.app[PARTY].guests
+
+
+def is_tunnel(request: web.Request) -> bool:
+    """Whether the request came in through Cloudflare, which also connects from this computer."""
+    return any(h in request.headers for h in ("Cf-Connecting-Ip", "Cf-Ray", "X-Forwarded-For"))
+
+
+def is_local(request: web.Request) -> bool:
+    if is_tunnel(request):
+        return False
+    # Checking the host name as well keeps websites from reaching us through DNS tricks.
+    return request.remote == "127.0.0.1" and request.host.split(":")[0] in ("127.0.0.1", "localhost")
+
+
+def is_admin(request: web.Request) -> bool:
+    """This computer is always admin, other devices in the same network need the key from the admin link."""
+    if is_tunnel(request):
+        return False
+    return is_local(request) or secrets.compare_digest(
+        request.cookies.get(ADMIN_COOKIE, "").encode(), admin_key().encode()
+    )
+
+
+def guest_url() -> str:
+    """The address of this party for the QR codes. With a tunnel always the public one, "" while it is not known yet."""
+    base = (tunnel.setup()[1] or tunnel.address(PORT)) if TUNNEL else f"http://{lan_address()}:{PORT}"
+    return base and f"{base}/party/{event_key()}"
+
+
+def lan_address() -> str:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # sends nothing, only picks the network interface
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+@web.middleware
+async def guard(request: web.Request, handler):
+    # Requiring JSON forces a CORS preflight, so other websites cannot post here.
+    if request.method == "POST" and request.content_type != "application/json":
+        raise web.HTTPUnsupportedMediaType
+    # The pages themselves are only served by their routes below, which check the address.
+    asset = request.path.startswith("/web/") and request.path.endswith((".js", ".css"))
+    host = request.path == "/admin" and not is_tunnel(request)
+    if not (asset or host or request.path.startswith("/party/") or request.path.startswith("/api/") and is_invited(request)):
+        raise web.HTTPNotFound(text="Hier ist nichts. Bitte den QR-Code der Party scannen.")
+    try:
+        if request.path.startswith("/api/host/") and not is_admin(request):
+            raise UserError("Das darf nur der DJ")
+        response = await handler(request)
+        if not response.prepared:  # else Cloudflare and browsers keep old pages
+            response.headers["X-Robots-Tag"] = "noindex"
+            response.headers.setdefault("Cache-Control", "no-store" if request.path.startswith("/api/") else "private, no-cache")
+        return response
+    except UserError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    except (TimeoutError, ClientError):
+        return web.json_response({"error": "Apple Music ist nicht erreichbar"}, status=502)
+
+
+async def body(request: web.Request) -> dict:
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise web.HTTPBadRequest
+    return data
+
+
+async def song_uri(request: web.Request) -> str:
+    uri = (await body(request)).get("uri")
+    if not (isinstance(uri, str) and SONG_URI.fullmatch(uri)):
+        raise web.HTTPBadRequest
+    return uri
+
+
+def ok(**data) -> web.Response:
+    return web.json_response({"ok": True} | data)
+
+
+# --- pages
+
+
+def page(request: web.Request, name: str) -> web.StreamResponse:
+    """A page of the party. Whoever has its address may use the rest of the app from then on."""
+    key = request.match_info["event"]
+    if not same(key, event_key()):
+        raise web.HTTPNotFound(text="Diese Party gibt es nicht oder nicht mehr. Bitte den aktuellen QR-Code scannen.")
+    response = web.FileResponse(WEB / name)
+    response.set_cookie(EVENT_COOKIE, key, max_age=2 * 86400, httponly=True, samesite="Lax", secure=is_tunnel(request))
+    return response
+
+
+@routes.get("/party/{event}")
+@routes.get("/party/{event}/")
+async def guest_page(request: web.Request):
+    return page(request, "guest.html")
+
+
+@routes.get("/party/{event}/screen")
+async def screen_page(request: web.Request):
+    """Only for this network, like the host page."""
+    if is_tunnel(request):
+        raise web.HTTPNotFound(text="Die Leinwand gibt es nur im WLAN der Party.")
+    response = page(request, "screen.html")
+    if request.remote == lan_address():
+        # This computer under its network address, where browsers refuse to play protected music.
+        raise web.HTTPFound(f"http://127.0.0.1:{PORT}{request.path}")
+    return response
+
+
+@routes.get("/admin")
+async def host_page(request: web.Request):
+    """Only for this network, guard() hides it from the tunnel."""
+    if key := request.query.get("key"):
+        if not secrets.compare_digest(key.encode(), admin_key().encode()):
+            raise web.HTTPForbidden(text="Dieser Admin-Link ist ungültig.")
+        response = web.HTTPFound("/admin")
+        response.set_cookie(ADMIN_COOKIE, key, max_age=30 * 86400, httponly=True, samesite="Lax")
+        raise response
+    if not is_admin(request):
+        raise web.HTTPForbidden(text="Nur für den DJ. Bitte den Link aus dem DJ-Pult auf dem Rechner öffnen.")
+    return web.FileResponse(WEB / "host.html")
+
+
+# --- everyone
+
+
+def guest_id(request: web.Request) -> str:
+    return request.cookies.get(GUEST_COOKIE, "")
+
+
+@routes.get("/api/state")
+async def state(request: web.Request):
+    party, guest = request.app[PARTY], guest_id(request)
+    # The host page and the big screen ask as well, maybe in the browser of someone who is also a guest.
+    if guest in party.guests and urlsplit(request.headers.get("Referer", "")).path.rstrip("/") in ("", f"/party/{event_key()}"):
+        party.see(guest)
+    return web.json_response(party.state(guest, facts="facts" in request.query))
+
+
+@routes.get("/api/genres")
+async def genre_names(_):
+    return web.json_response(genres.sorted_names())
+
+
+@routes.get("/api/dances")
+async def dances(_):
+    """The genres a new guest can tick."""
+    return web.json_response({g: name for g, name in genres.sorted_names().items() if g not in NOT_DANCED})
+
+
+@routes.get("/api/invite")
+async def invite(_):
+    url = guest_url()
+    ready = bool(tunnel.address(PORT)) if TUNNEL else True
+    return web.json_response({"url": url, "svg": code(url) if url else "", "public": TUNNEL, "ready": ready, "path": f"/party/{event_key()}"})
+
+
+def code(url: str) -> str:
+    return segno.make(url, error="m").svg_inline(omitsize=True, light="#fff")
+
+
+@routes.get("/api/search")
+async def search(request: web.Request):
+    if guest_id(request) not in request.app[PARTY].guests and not is_admin(request):
+        raise UserError("Bitte gib zuerst deinen Namen ein")
+    query = request.query.get("q", "").strip()[:200]
+    songs = await request.app[MUSIC].search(query) if query else []
+    return web.json_response(request.app[PARTY].arrange(songs))
+
+
+@routes.post("/api/join")
+async def join(request: web.Request):
+    guest = guest_id(request) or secrets.token_urlsafe(12)
+    data = await body(request)
+    request.app[PARTY].join(guest[:40], str(data.get("name") or ""), data.get("year"), data.get("genres"))
+    response = ok()
+    response.set_cookie(GUEST_COOKIE, guest[:40], max_age=2 * 86400, httponly=True, samesite="Lax", secure=is_tunnel(request))
+    return response
+
+
+@routes.post("/api/wish")
+async def wish(request: web.Request):
+    track = await request.app[MUSIC].track(await song_uri(request))
+    return ok(**await request.app[PARTY].wish(track, guest_id(request) or "?"))
+
+
+@routes.get("/api/kinds")
+async def kinds(_):
+    """What a guest can ask for without naming a song."""
+    return web.json_response({
+        "genre": {g: name for g, name in genres.sorted_names().items() if g not in NOT_DANCED},
+        "decade": {d: name for d, name in DECADES.items() if d},
+        "language": {k: name for k, (name, _) in LANGUAGES.items() if k},
+    })
+
+
+@routes.post("/api/wish/kind")
+async def wish_kind(request: web.Request):
+    data = await body(request)
+    genre, decade, language = (str(data.get(k) or "") for k in ("genre", "decade", "language"))
+    request.app[PARTY].wish_kind(guest_id(request) or "?", genre, decade, language)
+    return ok()
+
+
+@routes.post("/api/withdraw/kind")
+async def withdraw_kind(request: web.Request):
+    request.app[PARTY].withdraw_kind(guest_id(request) or "?", str((await body(request)).get("id") or ""))
+    return ok()
+
+
+@routes.post("/api/vote")
+async def vote(request: web.Request):
+    way = (await body(request)).get("vote")
+    if way not in (None, -1, 0, 1):
+        raise web.HTTPBadRequest
+    request.app[PARTY].vote(await song_uri(request), guest_id(request), way)
+    return ok()
+
+
+@routes.post("/api/withdraw")
+async def withdraw(request: web.Request):
+    request.app[PARTY].remove(await song_uri(request), guest_id(request) or "?")
+    return ok()
+
+
+# --- the host
+
+
+@routes.post("/api/host/wish")
+async def host_wish(request: web.Request):
+    track = await request.app[MUSIC].track(await song_uri(request))
+    return ok(**await request.app[PARTY].wish(track))
+
+
+@routes.post("/api/host/play")
+async def host_play(request: web.Request):
+    await request.app[PARTY].play_now(await request.app[MUSIC].track(await song_uri(request)))
+    return ok()
+
+
+@routes.post("/api/host/remove")
+async def host_remove(request: web.Request):
+    request.app[PARTY].remove(await song_uri(request))
+    return ok()
+
+
+@routes.get("/api/host/genres")
+async def host_genres(request: web.Request):
+    return web.json_response(request.app[PARTY].genres())
+
+
+@routes.post("/api/host/genres")
+async def host_save_genre(request: web.Request):
+    return ok(name=await request.app[PARTY].save_genre(await body(request)))
+
+
+@routes.post("/api/host/genres/delete")
+async def host_delete_genre(request: web.Request):
+    request.app[PARTY].delete_genre(str((await body(request)).get("key")))
+    return ok()
+
+
+@routes.post("/api/host/genres/block")
+async def host_block_genre(request: web.Request):
+    data = await body(request)
+    request.app[PARTY].block_genre(str(data.get("key")), data.get("blocked") is True)
+    return ok()
+
+
+@routes.get("/api/host/crowd")
+async def host_crowd(request: web.Request):
+    return web.json_response(request.app[PARTY].crowd())
+
+
+@routes.post("/api/host/order")
+async def host_order(request: web.Request):
+    request.app[PARTY].reorder((await body(request)).get("uris"))
+    return ok()
+
+
+@routes.post("/api/host/pause")
+async def host_pause(request: web.Request):
+    await request.app[PARTY].pause((await body(request)).get("paused") is True)
+    return ok()
+
+
+@routes.post("/api/host/event")
+async def new_event(request: web.Request):
+    """The next party: a new address, and nobody from the last one gets in."""
+    request.app[PARTY].new_event()
+    event_key(new=True)
+    return ok()
+
+
+@routes.post("/api/host/jump")
+async def host_jump(request: web.Request):
+    await request.app[PARTY].jump(await song_uri(request))
+    return ok()
+
+
+@routes.post("/api/host/skip-block")
+async def host_skip_block(request: web.Request):
+    return ok(genre=request.app[PARTY].skip_block(await song_uri(request)))
+
+
+@routes.post("/api/host/skip")
+async def host_skip(request: web.Request):
+    await request.app[PARTY].skip()
+    return ok()
+
+
+@routes.post("/api/host/genre")
+async def host_genre(request: web.Request):
+    genre = (await body(request)).get("genre")
+    if genre not in ("", *GENRE_NAMES) or genre == "other":
+        raise web.HTTPBadRequest
+    request.app[PARTY].change_genre(genre)
+    return ok()
+
+
+@routes.post("/api/host/save")
+async def host_save(request: web.Request):
+    return ok(songs=await request.app[PARTY].save_playlist())
+
+
+def describe(party: Party) -> dict:
+    return party.settings | {
+        "error": party.error,
+        "genre": party.forced or party.chosen or "",
+        "fitting": [g for g in genres.sorted_names() if g != "other" and party.rules.suits_phase(g)],
+        "unusual": [g for g in genres.sorted_names() if g != "other" and not party.rules.suits_phase(g)],
+        "phases": {k: name for k, (name, _, _) in PHASES.items()},
+        "decades": DECADES,
+        "languages": {k: name for k, (name, _) in LANGUAGES.items()},
+        "occasions": OCCASIONS,
+        "home": COUNTRIES[HOME][0],
+        "countries": {k: name for k, (name, _) in COUNTRIES.items()},
+        "genres": genres.sorted_names(),
+    }
+
+
+@routes.get("/api/host/settings")
+async def get_settings(request: web.Request):
+    return web.json_response(describe(request.app[PARTY]))
+
+
+@routes.post("/api/host/settings")
+async def save_settings(request: web.Request):
+    party, data = request.app[PARTY], await body(request)
+    await party.configure(data)
+    return web.json_response(describe(party))
+
+
+@routes.get("/api/host/rules")
+async def get_rules(request: web.Request):
+    return web.json_response(request.app[PARTY].rules.describe())
+
+
+@routes.post("/api/host/rules")
+async def save_rules(request: web.Request):
+    """The whole list, in the order that shall count. "reset" brings back the defaults."""
+    party, data = request.app[PARTY], await body(request)
+    items = DEFAULT if data.get("reset") is True else data.get("items")
+    party.rules.replace(items, data.get("version"))
+    party.forget_ideas()
+    return web.json_response(party.rules.describe())
+
+
+@routes.post("/api/host/rules/understand")
+async def understand(request: web.Request):
+    text = str((await body(request)).get("text") or "").strip()[:500]
+    if not text:
+        raise UserError("Bitte schreib zuerst, was gelten soll")
+    return web.json_response({"items": await request.app[PARTY].brain.understand(text)})
+
+
+@routes.get("/api/host/code")
+async def host_code(_):
+    """Every address as text and QR code, once for the network and once for the tunnel, which only leads to the page for guests."""
+    path, network = f"/party/{event_key()}", f"http://{lan_address()}:{PORT}"
+
+    def pages(base: str, local: bool) -> list[dict]:
+        urls = [("Gäste", base and base + path), ("Leinwand", f"{base}{path}/screen" if local else "")]
+        urls.append(("DJ-Pult", f"{base}/admin?key={admin_key()}" if local else ""))
+        return [{"name": n, "url": u, "svg": code(u) if u else ""} for n, u in urls]
+
+    return web.json_response({
+        "path": path,
+        "local": pages(network, True),
+        "public": pages(tunnel.setup()[1] or tunnel.address(PORT), False) if TUNNEL else None,
+        "ready": bool(TUNNEL and tunnel.address(PORT)),
+    })  # fmt: skip
+
+
+
+# --- the player, only on this computer: browsers play protected music on secure origins only
+
+
+@routes.get("/api/host/player")
+async def player_setup(request: web.Request):
+    if not is_local(request):
+        raise UserError("Musik spielt nur auf dem Rechner, auf dem die App läuft")
+    music = request.app[MUSIC]
+    return web.json_response({"token": music.token() if music.full else None, "storefront": MARKET})
+
+
+@routes.get("/api/host/player/ws")
+async def player_socket(request: web.Request):
+    if not is_local(request) or urlsplit(request.headers.get("Origin", "")).netloc != request.host:
+        raise web.HTTPForbidden
+    ws = web.WebSocketResponse(heartbeat=20)
+    await ws.prepare(request)
+    party = request.app[PARTY]
+    await party.connect(ws)
+    try:
+        async for frame in ws:
+            if frame.type == WSMsgType.TEXT:
+                with contextlib.suppress(ValueError):
+                    msg = frame.json()
+                    if isinstance(msg, dict):
+                        await party.report(msg)
+    finally:
+        party.disconnect(ws)
+    return ws
+
+
+async def lifespan(app: web.Application):
+    async with ClientSession(timeout=ClientTimeout(total=10)) as http:
+        app[MUSIC] = music = Music(http)
+        if music.full:
+            try:
+                music.token()
+            except UserError as e:
+                sys.exit(str(e))
+        else:
+            print("No Apple key: only 30 second previews, see README.md")
+        try:
+            genres.load()
+            genres.apply(HOME)  # the rules may name them
+            rules = Rules(file=RULES_FILE)
+        except UserError as e:
+            sys.exit(str(e))
+        app[PARTY] = party = Party(music, Brain(http, rules), rules)
+        task = asyncio.create_task(party.run())
+        yield
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        party.save()
+
+
+async def close_player(app: web.Application):
+    if (ws := app[PARTY].player) is not None:
+        await ws.close()
+
+
+def build() -> web.Application:
+    app = web.Application(middlewares=[guard])
+    app.add_routes(routes)
+    app.router.add_static("/web", WEB)
+    app.cleanup_ctx.append(lifespan)
+    app.on_shutdown.append(close_player)
+    return app
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    print(f"Host:   http://127.0.0.1:{PORT}/admin")
+    print(f"Screen: http://127.0.0.1:{PORT}/party/{event_key()}/screen")
+    print(f"Guests: {guest_url() or 'see the QR code on the big screen'}")
+    if TUNNEL:
+        tunnel.start(PORT)
+    web.run_app(build(), host=HOST, port=PORT, print=None)
+
+
+if __name__ == "__main__":
+    main()
