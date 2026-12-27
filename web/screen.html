@@ -40,14 +40,13 @@
   #alert { position: fixed; left: 50%; top: 1em; translate: -50% 0; background: var(--card); margin: 0; }
   /* Soft lights that wander behind everything and swell once per bar. They move even if the computer asks for reduced
      motion: this page is a show for the whole room, and the host wants it. Only transform and opacity change, which costs hardly any power. */
-  /* Every song has colours of its own, which fade into each other. */
-  @property --soft1 { syntax: '<color>'; inherits: true; initial-value: #ffb454; }
-  @property --soft2 { syntax: '<color>'; inherits: true; initial-value: #c0509a; }
-  @property --soft3 { syntax: '<color>'; inherits: true; initial-value: #5f55d6; }
-  @property --glare1 { syntax: '<color>'; inherits: true; initial-value: #ff4d00; }
-  @property --glare2 { syntax: '<color>'; inherits: true; initial-value: #ff1f8f; }
-  @property --glare3 { syntax: '<color>'; inherits: true; initial-value: #2b5cff; }
-  #lights { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; transition: --soft1 5s, --soft2 5s, --soft3 5s, --glare1 5s, --glare2 5s, --glare3 5s; }
+  #lights { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  /* There are two sets of lights. The one for the next song gets its colours while it cannot be seen, then one fades into the other.
+     Changing colours in sight would paint everything anew for each picture, and that flickers. */
+  #lights div { position: absolute; inset: 0; opacity: 0; visibility: hidden; will-change: opacity; transition: opacity 4s linear, visibility 0s 4s; }
+  #lights div.ready { visibility: visible; transition: opacity 4s linear; }
+  #lights div.on { opacity: 1; }
+  #lights div:not(.ready) * { animation-play-state: paused !important; }
   #lights i { position: absolute; left: 50%; top: 50%; width: 70vmax; height: 70vmax; margin: -35vmax; border-radius: 50%; will-change: transform, opacity; animation: 24s linear infinite, swell 1.2s ease-in-out infinite alternate; }
   #lights i:nth-child(1) { background: radial-gradient(closest-side, color-mix(in srgb, var(--soft1) 28%, transparent), color-mix(in srgb, var(--soft1) 12%, transparent) 45%, transparent); animation-name: amber, swell; }
   #lights i:nth-child(2) { background: radial-gradient(closest-side, color-mix(in srgb, var(--soft2) 36%, transparent), color-mix(in srgb, var(--soft2) 16%, transparent) 45%, transparent); animation-name: plum, swell; animation-duration: 29s, 1.2s; animation-delay: 0s, -.8s; }
@@ -57,17 +56,17 @@
   #lights i:nth-child(1)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare1) 50%, transparent), color-mix(in srgb, var(--glare1) 27%, transparent) 45%, transparent); }
   #lights i:nth-child(2)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare2) 65%, transparent), color-mix(in srgb, var(--glare2) 35%, transparent) 45%, transparent); }
   #lights i:nth-child(3)::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--glare3) 70%, transparent), color-mix(in srgb, var(--glare3) 40%, transparent) 45%, transparent); }
-  /* Beams from the ceiling as in a disco, only for fast songs and hard genres. They swing but never flash. */
-  #lights b { position: absolute; top: -12vmax; left: var(--at); width: 150vmax; height: 150vmax; margin-left: -75vmax; transform-origin: 50% 0; opacity: var(--beams, 0); transition: opacity 3s; will-change: transform;
-    background: conic-gradient(from 173deg at 50% 0, #0000, var(--color) 7deg, #0000 14deg); mask-image: linear-gradient(#000, #0000 65%); -webkit-mask-image: linear-gradient(#000, #0000 65%); animation: swing 9s ease-in-out infinite alternate; }
-  #lights b:nth-of-type(1) { --at: 15%; --color: var(--glare1); }
-  #lights b:nth-of-type(2) { --at: 40%; --color: var(--glare2); animation-duration: 7s; animation-delay: -3s; }
-  #lights b:nth-of-type(3) { --at: 62%; --color: var(--glare3); animation-duration: 8s; animation-delay: -5s; }
-  #lights b:nth-of-type(4) { --at: 88%; --color: var(--soft1); animation-duration: 10s; animation-delay: -7s; }
-  @keyframes swing { from { transform: rotate(-42deg); } to { transform: rotate(42deg); } }
-  /* And a faint pattern of its own. Each moves on by exactly one tile, so there is no seam. */
-  #lights s { position: absolute; inset: -60vmax; opacity: 0; visibility: hidden; transition: opacity 5s, visibility 0s 5s; will-change: transform; animation: 40s linear infinite paused; }
-  #lights s.on { opacity: calc(.4 + .3 * var(--glare, 0)); visibility: visible; transition: opacity 5s; animation-play-state: running; }
+  /* Beams as in a disco, brighter for fast songs and hard genres. They swing but never flash. The script places them. */
+  #lights b { position: absolute; top: var(--top, -12vmax); left: var(--at); width: 150vmax; height: 150vmax; margin-left: -75vmax; transform-origin: 50% 0; opacity: var(--beams, 0); transition: opacity 3s; will-change: transform;
+    background: conic-gradient(from 173deg at 50% 0, #0000, var(--color) 7deg, #0000 14deg); mask-image: linear-gradient(#000, #0000 65%); -webkit-mask-image: linear-gradient(#000, #0000 65%); animation: swing var(--time, 9s) ease-in-out var(--wait, 0s) infinite alternate; }
+  #lights b:nth-of-type(1) { --color: var(--glare1); }
+  #lights b:nth-of-type(2) { --color: var(--glare2); }
+  #lights b:nth-of-type(3) { --color: var(--glare3); }
+  #lights b:nth-of-type(4) { --color: var(--soft1); }
+  @keyframes swing { from { transform: translateX(var(--start, 0)) rotate(var(--from, 0deg)); } to { transform: translateX(var(--end, 0)) rotate(var(--to, 0deg)); } }
+  /* Songs without beams have a faint pattern instead. Each moves on by exactly one tile, so there is no seam. */
+  #lights s { position: absolute; inset: -60vmax; opacity: calc(.4 + .3 * var(--glare, 0)); transition: opacity 3s; will-change: transform; animation: 40s linear infinite; }
+  #lights [hidden] { display: none; }
   #lights .bubbles { background: radial-gradient(circle at 25% 30%, color-mix(in srgb, var(--soft1) 26%, transparent) 0 3.2vmax, transparent 3.5vmax), radial-gradient(circle at 70% 65%, color-mix(in srgb, var(--soft2) 30%, transparent) 0 5vmax, transparent 5.4vmax), radial-gradient(circle at 45% 90%, color-mix(in srgb, var(--soft3) 34%, transparent) 0 1.8vmax, transparent 2vmax); background-size: 30vmax 30vmax; animation-name: rise; }
   #lights .stripes { background: repeating-linear-gradient(115deg, transparent 0 6vmax, color-mix(in srgb, var(--soft2) 24%, transparent) 9vmax, transparent 12vmax 15vmax, color-mix(in srgb, var(--soft3) 28%, transparent) 18vmax, transparent 21vmax 24vmax); animation-name: slide; }
   #lights .rings { background: repeating-radial-gradient(circle, transparent 0 5vmax, color-mix(in srgb, var(--soft3) 32%, transparent) 6.5vmax, transparent 8vmax 12vmax, color-mix(in srgb, var(--soft1) 22%, transparent) 13.5vmax, transparent 15vmax); animation-name: breathe; animation-direction: alternate; animation-timing-function: ease-in-out; }
@@ -81,16 +80,19 @@
   @keyframes drift { to { transform: translate(10vmax, 5vmax); } }
   @keyframes flow { to { transform: translate(56vmax, 28vmax); } }
   main { text-shadow: 0 0 .12em #131114, 0 0 .3em #131114cc, 0 0 .8em #131114b3; } /* keeps the text readable on any light */
-  .label, .dim { color: color-mix(in srgb, var(--text) calc(var(--glare, 0) * 100%), var(--dim)); }
+  .label, .dim { transition: color 3s; color: color-mix(in srgb, var(--text) calc(var(--glare, 0) * 100%), var(--dim)); }
   @keyframes amber { 0%, 100% { transform: translate(-45vw, -40vh); } 25% { transform: translate(5vw, -20vh) scale(1.2); } 50% { transform: translate(40vw, -45vh); } 75% { transform: translate(0, 15vh) scale(.85); } }
   @keyframes plum { 0%, 100% { transform: translate(42vw, 5vh); } 25% { transform: translate(10vw, 45vh) scale(.85); } 50% { transform: translate(-40vw, 15vh) scale(1.2); } 75% { transform: translate(0, -25vh); } }
   @keyframes violet { 0%, 100% { transform: translate(-15vw, 50vh) scale(1.1); } 25% { transform: translate(-45vw, 0) scale(.9); } 50% { transform: translate(5vw, 0); } 75% { transform: translate(45vw, 45vh) scale(1.2); } }
   @keyframes swell { from { opacity: 1; } to { opacity: var(--low, .8); } }
 </style>
-<div id="lights" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b><s class="bubbles"></s><s class="stripes"></s><s class="rings"></s><s class="rays"></s><s class="dots"></s><s class="waves"></s></div>
+<div id="lights" aria-hidden="true">
+  <div><i></i><i></i><i></i><b></b><b></b><b></b><b></b><s class="bubbles"></s><s class="stripes"></s><s class="rings"></s><s class="rays"></s><s class="dots"></s><s class="waves"></s></div>
+  <div><i></i><i></i><i></i><b></b><b></b><b></b><b></b><s class="bubbles"></s><s class="stripes"></s><s class="rings"></s><s class="rays"></s><s class="dots"></s><s class="waves"></s></div>
+</div>
 <main>
   <div><p class="label"><b id="party"></b><span id="kicker"></span></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
-  <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><p id="wisher" hidden></p><div id="progress"><div></div></div></div></div>
+  <div id="current"><img id="cover" alt="" hidden><div><h2 id="title"></h2><p id="artist" class="dim"></p><p id="wisher" hidden></p><div id="progress"><div></div></div></div></div>
   <div class="foot">
     <div id="coming"><p id="until" class="label"></p><p id="next"></p></div>
     <div class="invite"><div id="code"></div><div><p id="guests" hidden></p><b>Scan and wish for a song</b></div></div>
@@ -109,15 +111,16 @@ const HARD = { techno: 35, trance: 25, metal: 35, dnb: 30, edm: 30, punk: 30, eu
 const CALM = ['dinner', 'easy', 'classic', 'ballad', 'ballroom'];
 
 /* The faster the song and the harder its genre, the livelier and more glaring the lights. */
-let pace = 1;
-function liven(bpm, genre) {
+function liven(set, bpm, genre) {
   const force = CALM.includes(genre) ? 80 : Math.min(Math.max((bpm || 100) + (HARD[genre] || 0), 70), 170);
-  pace += (2 ** ((force - 100) / 35) - pace) / 4; // bit by bit, so that a new song causes no jolt
-  for (const a of $('lights').getAnimations({ subtree: true })) if (a.animationName) a.updatePlaybackRate(a.animationName === 'swell' ? Math.min(Math.max(bpm || 100, 70), 160) / 100 : pace);
-  const part = (from, to) => Math.min(Math.max((force - from) / (to - from), 0), 1).toFixed(2), root = document.documentElement.style;
-  root.setProperty('--low', (.95 - .5 * part(70, 160)).toFixed(2));
-  root.setProperty('--glare', part(90, 155));
-  root.setProperty('--beams', (.6 * part(115, 165)).toFixed(2));
+  if (set.dataset.force === `${force} ${bpm}`) return; // touching the animations every second would make them stutter
+  set.dataset.force = `${force} ${bpm}`;
+  for (const a of set.getAnimations({ subtree: true })) if (a.animationName) a.updatePlaybackRate(a.animationName === 'swell' ? Math.min(Math.max(bpm || 100, 70), 160) / 100 : 2 ** ((force - 100) / 35));
+  const part = (from, to) => Math.min(Math.max((force - from) / (to - from), 0), 1).toFixed(2);
+  set.style.setProperty('--low', (.95 - .5 * part(70, 160)).toFixed(2));
+  set.style.setProperty('--glare', part(90, 155));
+  set.style.setProperty('--beams', (.2 + .4 * part(90, 160)).toFixed(2));
+  document.documentElement.style.setProperty('--glare', part(90, 155));
 }
 
 /* Colours of the lights: three soft ones and the same places in glaring colours for fast and hard songs. */
@@ -130,17 +133,60 @@ const COLOURS = [
   ['#f0c050', '#e07a45', '#b0455a', '#ffc21f', '#ff6a00', '#ff1f3f'], // fire
   ['#5ad0e8', '#d05ac0', '#5a60e0', '#1fe8ff', '#ff1fd0', '#3f3fff'], // neon
 ];
-/* A song always looks the same, but never like the one before. */
-let dressed, colours = -1, pattern = -1;
-function dress(uri) {
-  if (!uri || uri === dressed) return;
-  dressed = uri;
-  const sum = [...uri].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt()) >>> 0, 7), number = Math.imul(sum ^ sum >>> 15, 0x9e3779b1) >>> 0, patterns = $('lights').querySelectorAll('s');
-  const other = (n, all, before) => n % all === before ? (n + 1) % all : n % all;
+/* Where the four beams hang and how they move: place in % of the width, angle from and to, seconds, seconds ahead.
+   With "floor" they shine up from below, with "glide" they also wander sideways by so many % of the width. */
+const BEAMS = [
+  { name: 'criss-cross', beams: [[15, -42, 42, 9, 0], [40, -42, 42, 7, 3], [62, -42, 42, 8, 5], [88, -42, 42, 10, 7]] },
+  { name: 'all together', beams: [[8, -38, 38, 8, 0], [36, -38, 38, 8, 0], [64, -38, 38, 8, 0], [92, -38, 38, 8, 0]] },
+  { name: 'fan', beams: [[50, 6, 66, 8, 0], [50, 2, 24, 8, 0], [50, -2, -24, 8, 0], [50, -6, -66, 8, 0]] },
+  { name: 'mirror', beams: [[10, 15, -55, 9, 0], [32, 25, -35, 9, 0], [68, -25, 35, 9, 0], [90, -15, 55, 9, 0]] },
+  { name: 'wave', beams: [[8, -32, 32, 7, 0], [36, -32, 32, 7, 1.8], [64, -32, 32, 7, 3.6], [92, -32, 32, 7, 5.4]] },
+  { name: 'from the floor', floor: true, beams: [[6, 0, 50, 9, 0], [34, -30, 30, 8, 2], [66, 30, -30, 8, 2], [94, 0, -50, 9, 0]] },
+  { name: 'corners', beams: [[0, -8, -78, 10, 0], [0, -78, -8, 10, 0], [100, 8, 78, 10, 0], [100, 78, 8, 10, 0]] },
+  { name: 'wandering', glide: 30, beams: [[15, 6, -6, 11, 0], [38, 6, -6, 11, 2], [62, -6, 6, 11, 2], [85, -6, 6, 11, 0]] },
+];
+function place(set, { beams, floor, glide = 0 }) {
+  set.querySelectorAll('b').forEach((b, i) => {
+    const [at, from, to, time, ahead] = beams[i], turn = floor ? 180 : 0, way = i < 2 ? glide / 2 : -glide / 2;
+    for (const [key, value] of Object.entries({ at: `${at}%`, from: `${from + turn}deg`, to: `${to + turn}deg`, time: `${time}s`, wait: `${-ahead}s`,
+      top: floor ? 'calc(100% + 12vmax)' : '-12vmax', start: `${-way}vw`, end: `${way}vw` })) b.style.setProperty('--' + key, value);
+  });
+}
+
+/* A song always looks the same, but never like the one before. It has either beams or a pattern, never both. */
+const sets = [...$('lights').children];
+let dressed, colours = -1, beams = -1, pattern = -1, fading;
+function dress(uri, bpm, genre) {
+  if (dressed !== undefined && (!uri || uri === dressed)) return liven(sets[0], bpm, genre);
+  const sum = [...uri || ''].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt()) >>> 0, 7), number = Math.imul(sum ^ sum >>> 15, 0x9e3779b1) >>> 0;
+  const other = (n, all, before) => n % all === before ? (n + 1) % all : n % all, set = sets[1], patterns = [...set.querySelectorAll('s')];
+  dressed = uri || '';
+  sets.reverse();
   colours = other(number, COLOURS.length, colours);
-  pattern = other(number >>> 16, patterns.length, pattern);
-  COLOURS[colours].forEach((c, i) => $('lights').style.setProperty(`--${i < 3 ? 'soft' : 'glare'}${i % 3 + 1}`, c));
-  patterns.forEach((p, i) => p.classList.toggle('on', i === pattern));
+  COLOURS[colours].forEach((c, i) => set.style.setProperty(`--${i < 3 ? 'soft' : 'glare'}${i % 3 + 1}`, c));
+  const shining = (number >>> 24) % 4 > 0; // three of four songs have beams
+  if (shining) place(set, BEAMS[beams = other(number >>> 16, BEAMS.length, beams)]); else pattern = other(number >>> 16, patterns.length, pattern);
+  for (const b of set.querySelectorAll('b')) b.hidden = !shining;
+  patterns.forEach((p, i) => { p.hidden = shining || i !== pattern; });
+  $('lights').dataset.look = shining ? BEAMS[beams].name : patterns[pattern].className;
+  set.classList.add('ready');
+  liven(set, bpm, genre);
+  clearTimeout(fading);
+  fading = setTimeout(() => { // it is painted by now
+    set.classList.add('on');
+    sets[1].classList.remove('on', 'ready');
+  }, 700);
+}
+
+/* The next cover appears once it is loaded, so there is no gap. */
+let cover;
+async function showCover(src) {
+  if (src === cover) return;
+  cover = src;
+  if (src) await Object.assign(new Image(), { src }).decode().catch(() => {});
+  if (src !== cover) return; // the next song already
+  if (src) $('cover').src = src;
+  $('cover').hidden = !src;
 }
 
 // Full screen by button, by the key F or by a double click. The button and the mouse pointer hide while the mouse rests.
@@ -162,8 +208,7 @@ wake();
 
 poll(async () => {
   const s = await getState(), c = s.current;
-  dress(c?.uri);
-  liven(s.paused ? 70 : c?.bpm, s.paused ? '' : c?.genre);
+  dress(c?.uri, s.paused ? 70 : c?.bpm, s.paused ? '' : c?.genre);
   const genre = c ? GENRES[c.genre] : say('Starting soon');
   $('party').textContent = s.title || (c ? '' : 'AI Party Player');
   $('kicker').textContent = [s.paused ? say('Paused') : c ? say('Now') : '', c && s.phase].filter(Boolean).join(' · ');
@@ -177,8 +222,7 @@ poll(async () => {
   const fans = [c?.wisher && say('Wished for by {name}', { name: c.wisher }), likers.length && say('Liked by {names}', { names: new Intl.ListFormat(document.documentElement.lang).format(some) })].filter(Boolean);
   $('wisher').hidden = !fans.length;
   $('wisher').textContent = fans.join(' · ');
-  $('cover').hidden = !c?.cover;
-  if (c?.cover && $('cover').src !== c.cover) $('cover').src = c.cover;
+  showCover(c?.cover || '');
   $('progress').hidden = !c;
   $('progress').firstChild.style.width = c && s.duration ? `${Math.min(s.position / s.duration * 100, 100)}%` : 0;
   $('guests').hidden = !s.active;

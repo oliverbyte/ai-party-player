@@ -172,7 +172,8 @@ The plan is recalculated after every wish, vote and rule change. The host page s
 expected time and every reason for each song: selection, phase, genre, decade, language, how well known it is,
 original or cover, version and order. The big screen only shows the current genre, decade and song, who wished or voted for it and
 after how many songs which genre comes next, and how many guests are active: those who had the guest page
-open in the last 10 minutes. Every song has its own colours and moving pattern in the background, livelier the faster it is.
+open in the last 10 minutes. Every song has its own colours and either swinging
+beams, placed and moving in one of eight ways, or a faint pattern, livelier the faster it is.
 
 ### Rules
 
