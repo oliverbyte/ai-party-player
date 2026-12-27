@@ -645,6 +645,26 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p._choose_genre("rock")
         self.assertEqual((p.focus, lang.tell(p.auto[1])), ({"pop": ("1990", "de")}, "Auto-DJ: Alle singen mit. Schwerpunkt 90er, Deutsch"))
 
+    async def test_no_oldies_while_warming_up(self):
+        p = self.party
+        await p.configure({"phase": "warmup"})
+        self.assertFalse({"disco", "ndw", "swing"} & set(p.rules.auto_genres(None)[0]))
+        old, new, unknown = (song(i, "pop", votes=0) for i in (1, 2, 3))
+        with mock.patch.object(FakeBrain, "years", {"apple:1": 1983, "apple:2": 1997}):
+            self.assertEqual([p._suits(t, "pop") for t in (old, new, unknown)], [False, True, True])
+            self.assertEqual(min(p._eras()), "1990")
+            self.assertTrue(p._suits(old | {"votes": ["lea"]}, "pop"))  # guests may wish for it
+            with mock.patch.object(FakeBrain, "suggest", mock.AsyncMock(return_value=[])) as suggest:
+                await p._find(Need("pop", songs=1))
+            self.assertEqual(suggest.await_args.args[-2], 1990)
+            self.assertTrue(p._suits(old | {"genre": "disco"}, "disco"))  # only if the host insists on it
+            await p.configure({"phase": "party"})
+            self.assertTrue(p._suits(old, "pop"))
+            await p.configure({"phase": "warmup"})
+            p.rules = rules(without=("warmup_modern",))
+            p.rules.phase = "warmup"
+            self.assertTrue(p._suits(old, "pop"))
+
     async def test_language_guides_the_auto_dj_only(self):
         p = self.party
         p.rules = rules(without=("same_crowd",))

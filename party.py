@@ -456,7 +456,15 @@ class Party:
         decade, language = self._era(genre) if era is None else era
         if language and not self.brain.speaks(track, language):
             return False
+        if era is None and (self.brain.year_of(track) or 9999) < self._earliest(genre):
+            return False
         return not decade or self.brain.decade_of(track) == decade
+
+    def _earliest(self, genre: str = "") -> int:
+        """The Auto-DJ plays no older songs right now, 0 if any will do. What the host chose on purpose goes first."""
+        rule = self.rules.get("warmup_modern")
+        chosen = self.settings["decade"] or genre and not self.rules.suits_phase(genre)
+        return rule["since"] if rule and self.rules.phase == "warmup" and not chosen else 0
 
     def _party_only(self, genre: str) -> int:
         """In how many public party playlists a song has to be right now, 0 if that does not matter."""
@@ -517,6 +525,7 @@ class Party:
             return {}
         fresh = 2 if self.rules.phase in ("arrival", "warmup") else 1
         weights = {"1960": 1, "1970": 2, "1980": 3, "1990": 3, "2000": 3, "2010": 3 * fresh, "2020": 3 * fresh}
+        weights = {d: w for d, w in weights.items() if int(d) + 9 >= self._earliest()}
         born = self._born()
         # The youth is from 10 to 28, a decade counts by the years it shares with that time.
         own = {d: sum(max(min(b + 28, int(d) + 9) - max(b + 10, int(d)) + 1, 0) for b in born) for d in weights}
@@ -1456,6 +1465,8 @@ class Party:
                 born = self._born()
                 if focus[0] and born and self.rules.get("guest_taste") is not None and self._grew_up(int(focus[0]) + 9) * 3 < len(born):
                     focus[0] = focus[0] if self._eras() else ""  # before the time of these guests
+                if focus[0] and int(focus[0]) + 9 < self._earliest(genre):
+                    focus[0] = ""  # too old for this phase
                 if focus[0] and self._lean(int(focus[0])) < 1:
                     focus[0] = ""  # was on often enough, a mix is better
                 self.focus[genre] = tuple(focus)
@@ -1513,7 +1524,7 @@ class Party:
         for _ in range(1 if genre in SEARCHES else IDEAS_TRIES):
             late = genre in self.rules.late_genres()
             mix = {} if era[0] or need.since else self._mix(genre, IDEAS)
-            ideas = await self.brain.suggest(genre, recent, floor, avoid, late, *era, mix, need.since, self._choices(genre, used))
+            ideas = await self.brain.suggest(genre, recent, floor, avoid, late, *era, mix, max(need.since or 0, self._earliest(genre)) or None, self._choices(genre, used))
             avoid += [f"{i.get('artist')} - {i.get('title')}" for i in ideas]
             # What is in no party playlist would be dropped later anyway, this saves the search.
             ideas = [i for i in ideas if self._party_song({"artists": str(i.get("artist") or ""), "name": str(i.get("title") or "")}, genre)]
@@ -1731,7 +1742,8 @@ class Party:
         year = brain.years.get(uri)
         era = decade and T(DECADES[decade])
         shown = T("Released in {year}, {decade}", year=year, decade=era) if year and era else T("Probably {decade}", decade=era) if era else T("Year of release unknown")
-        add("Decade", shown, source(decade == (wanted or focus[0]), wanted, focus[0], DECADES))
+        add("Decade", shown, source(decade == (wanted or focus[0]), wanted, focus[0], DECADES),
+            (first := self._earliest(genre)) and T("In this phase the Auto-DJ plays songs from {year} on", year=first))
         code, wanted = brain.languages.get(uri, ""), self.settings["language"]
         shown = T(LANGUAGE_NAMES[code]) if code in LANGUAGE_NAMES else T("Language “{code}”", code=code) if code else T("Language unknown")
         add("Language", shown, source(brain.speaks(t, wanted or focus[1]), wanted, focus[1], {k: n for k, (n, _) in LANGUAGES.items()}))

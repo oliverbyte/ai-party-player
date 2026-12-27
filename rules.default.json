@@ -98,6 +98,13 @@
     "params": {}
   },
   {
+    "kind": "warmup_modern",
+    "on": true,
+    "params": {
+      "since": 1990
+    }
+  },
+  {
     "kind": "no_sad",
     "on": true,
     "params": {}
