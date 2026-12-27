@@ -136,6 +136,7 @@ plays one at a time, but the next one is loaded early, so one fades out and the 
 
 Guests without a song in mind can ask for a genre, a decade or a language. This counts like a vote and guides the
 Auto-DJ. The guest does not learn which song it picks, only that the wish was met once a fitting song plays.
+After a wish or a vote for a song a card thanks the guest and says when the song is expected. Another one appears when it is next and when it plays.
 Guests can vote for and against every planned song. A suggestion of the Auto-DJ that gets a vote becomes a
 wish. With two more votes against than for it, it is replaced. Wishes of guests only move back.
 

@@ -36,6 +36,7 @@
     <ul id="waiting"></ul>
   </section>
 </div>
+<div id="thanks" class="thanks" role="status" hidden></div>
 <div class="bar"><div id="now"></div></div>
 <script type="module">
 import { $, GENRES, api, getState, run, el, say, clock, song, reasons, blocks, heading, update, poll } from '/web/common.js';
@@ -44,12 +45,55 @@ const act = (path, t, done, more) => run(async () => { const r = await api(path,
 
 const wish = t => song(t, el('button', { className: 'main', textContent: say('Wish'), ariaLabel: say('Wish for {song}', { song: t.name }), onclick: e => {
   e.target.disabled = true;
-  act('/api/wish', t, r => {
+  run(async () => {
+    const r = await api('/api/wish', { uri: t.uri });
     $('results').replaceChildren();
-    return r.voted ? say('Someone already wished for “{song}”, your vote now counts too.', { song: t.name })
-      : say(r.opens ? '“{song}” is in ({genre}, from {time}).' : '“{song}” is in ({genre}).', { song: r.name || t.name, genre: GENRES[r.genre], time: r.opens });
+    const s = await refresh();
+    thank(s, { ...t, name: r.name || t.name }, coming(s, r.uri), r.voted ? say('Someone else wished for it too, so your vote gives it a push.') : say('Get the others onto the dance floor!'));
   }).finally(() => e.target.disabled = false);
 } }));
+
+/* A card that thanks the guest or announces the song, with a little confetti. It goes away on its own or with a tap. */
+let hiding;
+function cheer(title, t, ...lines) {
+  const card = $('thanks'), colors = ['#ffb454', '#ff5d8f', '#5dd6ff', '#8bf09a', '#c79bff'];
+  const confetti = Array.from({ length: 18 }, (_, i) => {
+    const bit = el('i', { ariaHidden: 'true' });
+    bit.style.cssText = `left:${4 + i * 5.4}%;background:${colors[i % 5]};--x:${Math.round(Math.random() * 80 - 40)}px;--y:${-60 - Math.round(Math.random() * 110)}px;animation-delay:${Math.round(Math.random() * 180)}ms`;
+    return bit;
+  });
+  card.replaceChildren(...confetti, t?.cover ? el('img', { src: t.cover, alt: '' }) : '', el('div', {}, el('b', { textContent: title }), ...lines.filter(Boolean).map(text => el('p', { textContent: text }))));
+  card.hidden = false;
+  card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; // pops up again for the next one
+  clearTimeout(hiding);
+  hiding = setTimeout(() => card.hidden = true, 8000);
+}
+$('thanks').onclick = () => $('thanks').hidden = true;
+
+/* When a song will play, as far as the plan knows. */
+function coming(s, uri) {
+  const at = s.upcoming.findIndex(t => t.uri === uri), t = s.upcoming[at], late = s.waiting.find(t => t.uri === uri);
+  if (at === 0) return say('It comes right after this song.');
+  if (t) return say('It comes at about {time}, in {n} minutes.', { time: clock(t.starts), n: Math.max(Math.round((t.starts - Date.now() / 1000) / 60), 1) });
+  return late ? [say('It is on the list.'), late.why[0]].filter(Boolean).join(' ') + (late.why[0] ? '.' : '') : say('It is on the list.');
+}
+
+function thank(s, t, ...lines) {
+  const name = s.name, words = [say('Thank you, {name}!', { name }), say('Great choice, {name}!', { name }), say('You have good taste, {name}!', { name }), say('{name}, you make this party!', { name })];
+  cheer(words[Math.floor(Math.random() * words.length)], t, t && say('“{song}”', { song: t.name }), ...lines);
+}
+
+/* Tells guests when a song they wished or voted for is next, and when it plays. */
+let playing, next, met;
+function announce(s) {
+  const own = t => t && (t.mine || t.voted), now = s.current?.uri, first = s.upcoming[0], done = s.kinds.filter(k => k.done);
+  const fresh = playing !== undefined && now !== playing;
+  const kind = met && done.find(k => !met.includes(k.id));
+  if (fresh && own(s.current)) cheer(say(s.current.mine ? 'Your song is playing now!' : 'A song you like is playing now!'), s.current, say('“{song}”', { song: s.current.name }), say('Off to the dance floor!'));
+  else if (kind) cheer(say('Your wish is playing now!'), s.current, kind.name, say('Off to the dance floor!'));
+  else if (next !== undefined && first?.uri !== next && own(first) && $('thanks').hidden) cheer(say(first.mine ? 'Your song is next!' : 'A song you like is next!'), first, say('“{song}”', { song: first.name }), say('It starts at about {time}.', { time: clock(first.starts) }));
+  playing = now || ''; next = first?.uri || ''; met = done.map(k => k.id);
+}
 
 /* Why the genre of a block is on, and why a song plays. */
 const whyGenre = t => t.genre_why ? reasons('genre ' + t.uri, [{ label: say('Genre'), text: t.genre_why }]) : null;
@@ -65,7 +109,11 @@ function planned(t) {
   const tally = say(t.downs ? '{n} for it, {downs} against' : '{n} for it', { n: t.votes, downs: t.downs });
   if (t.mine) return whySong(song({ ...line, why: [say('Your wish, {votes}', { votes: tally })] }, el('button', { textContent: say('Withdraw'), onclick: () => act('/api/withdraw', t) })), t);
   const button = (sign, n, mine, way, text) => el('button', { textContent: `${sign} ${n}`, ariaPressed: String(mine), title: mine ? say('Take back my vote') : text,
-    ariaLabel: say('{action}: {song}, so far {n}', { action: text, song: t.name, n }), onclick: () => act('/api/vote', t, null, { vote: mine ? 0 : way }) });
+    ariaLabel: say('{action}: {song}, so far {n}', { action: text, song: t.name, n }), onclick: () => run(async () => {
+      await api('/api/vote', { uri: t.uri, vote: mine ? 0 : way });
+      const s = await refresh();
+      if (way > 0 && !mine) thank(s, t, coming(s, t.uri), say('Every vote moves the song forward.'));
+    }) });
   return whySong(song(line, el('div', { className: 'votes' }, button('▲', t.votes, t.voted, 1, say('Vote for')), button('▼', t.downs, t.down, -1, say('Vote against')))), t);
 }
 
@@ -109,6 +157,8 @@ async function refresh() {
   $('later').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(planned));
   update($('now'), s.current, () => [s.current ? song({ ...s.current, why: [] }) : el('span', { className: 'dim', textContent: say('Starting soon') })]);
+  if (!form) announce(s);
+  return s;
 }
 
 $('dances').append(...Object.entries(await api('/api/dances')).map(([value, name]) =>
@@ -118,8 +168,7 @@ for (const [name, choices] of Object.entries(await api('/api/kinds'))) $('kinds'
 $('kinds').onsubmit = e => { e.preventDefault(); run(async () => {
   await api('/api/wish/kind', Object.fromEntries(new FormData($('kinds'))));
   $('kind').open = false; $('kinds').reset();
-  $('msg').textContent = say('Thanks, the Auto-DJ will bear that in mind for the next songs.');
-  await refresh();
+  thank(await refresh(), null, say('The Auto-DJ will bear that in mind for the next songs.'), say('You will see here when your wish plays.'));
 }); };
 $('year').max = new Date().getFullYear() - 3;
 $('edit').onclick = () => run(() => edit(true));

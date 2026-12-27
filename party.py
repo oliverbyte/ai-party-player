@@ -740,8 +740,8 @@ class Party:
         who = self._guest(guest) if guest else {"name": "DJ", "last": 0}
         track = await self.best_version(track)
 
-        def check() -> bool:
-            """True if the song was wished before and the wish became a vote."""
+        def check() -> dict | None:
+            """The song if it was wished before and the wish became a vote."""
             for t in self.wishes:
                 if title_key(t["name"]) == title_key(track["name"]):
                     if song_key(t) != song_key(track):
@@ -753,7 +753,7 @@ class Party:
                         raise UserError("You have already voted for it")
                     t["votes"].append(voter)
                     self._did(guest, "ups")
-                    return True
+                    return t
             if self.current and title_key(self.current["name"]) == title_key(track["name"]):
                 raise UserError("This title is playing right now")
             repeat = self.rules.get("no_repeat")
@@ -769,7 +769,7 @@ class Party:
                 left = who["last"] + wait * 60 - time.time()
                 if left > 0:
                     raise UserError("You can make your next wish in {n} min", n=int(left // 60) + 1)
-            return False
+            return None
 
         if guest and (reason := self.forbidden(track)):
             raise UserError(reason)
@@ -781,7 +781,7 @@ class Party:
             voted = check()  # again, since others wished while the model was thinking
         if voted:
             self.save()
-            return {"voted": True}
+            return {"voted": True, "uri": voted["uri"]}
         entry = {k: v for k, v in track.items() if k not in ("why", "place", "pos", "of", "hint")} | {
             "genre": genre, "guest": guest, "by": who["name"], "votes": [guest or "host"],
             "at": time.time(),
@@ -792,7 +792,7 @@ class Party:
         self._did(guest, "wishes")
         self._background(self._measure(entry))
         self.save()
-        return {"name": track["name"], "genre": genre, "opens": self.rules.opens(genre)}
+        return {"uri": track["uri"], "name": track["name"], "genre": genre, "opens": self.rules.opens(genre)}
 
     def wish_kind(self, guest: str, genre: str, decade: str, language: str):
         """A guest names only genre, decade or language. That guides the Auto-DJ, which picks a song on its own."""

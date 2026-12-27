@@ -94,3 +94,15 @@ select.set { border-color: var(--accent); color: var(--accent); }
 .person .head > :first-child { flex: 1; min-width: 0; }
 .person .head > :nth-child(2) { flex: none; font-size: 14px; }
 .person .here { color: var(--accent); }
+/* The card that thanks a guest, above the bar with the running song */
+.thanks { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: 96px; max-width: 520px; margin: 0 auto; display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px;
+  background: linear-gradient(135deg, #3a2a12, #35172b); border: 1px solid var(--accent); box-shadow: 0 10px 40px #000a; cursor: pointer; animation: pop .45s cubic-bezier(.2, 1.5, .4, 1); }
+.thanks[hidden] { display: none; }
+.thanks > img { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; flex: none; }
+.thanks > div { min-width: 0; overflow-wrap: anywhere; }
+.thanks b { font-size: 19px; color: var(--accent); }
+.thanks p { margin: 3px 0 0; }
+.thanks > i { position: absolute; top: 0; width: 8px; height: 12px; border-radius: 2px; opacity: 0; animation: confetti 1.5s ease-out; pointer-events: none; }
+@keyframes pop { from { opacity: 0; transform: translateY(30px) scale(.9); } }
+@keyframes confetti { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(260deg); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.4), 40px) rotate(620deg); } }
+@media (prefers-reduced-motion: reduce) { .thanks, .thanks > i { animation: none; } }

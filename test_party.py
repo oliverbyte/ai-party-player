@@ -640,7 +640,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p = self.party
         await p.wish(song(1, "rock"), "lea")
         await p.wish(song(2, "latin"), "lea")
-        self.assertEqual(await p.wish(song(2, "latin"), "tom"), {"voted": True})
+        self.assertEqual(await p.wish(song(2, "latin"), "tom"), {"voted": True, "uri": "apple:2"})
         with self.assertRaises(UserError):
             await p.wish(song(2, "latin"), "tom")
         await self.online()
