@@ -1491,16 +1491,24 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         await self.online()
         lea, tom = (p.guests[g]["name"] for g in ("lea", "tom"))
         plain = {"by": "", "guest": None}
-        for track, names in (
-            (song(1, "rock") | {"by": lea, "guest": "lea", "votes": ["lea", "tom", "host"]}, [lea, tom]),
-            (song(2, "rock") | {"by": lea, "guest": "lea", "votes": ["tom"]}, [lea, tom]),  # took back the own vote
-            (song(3, "rock") | plain | {"votes": ["tom", "gone"]}, [tom]),  # a suggestion of the Auto-DJ
-            (song(4, "rock") | {"by": "DJ", "guest": None, "votes": ["host"]}, []),
-            (song(5, "rock") | plain | {"votes": ["kind:1", "tom"], "wisher": lea}, [lea, tom]),
-            (song(6, "rock", votes=0), []),
+        for track, wisher, likers in (
+            (song(1, "rock") | {"by": lea, "guest": "lea", "votes": ["lea", "tom", "host"]}, lea, [tom]),
+            (song(2, "rock") | {"by": lea, "guest": "lea", "votes": ["tom"]}, lea, [tom]),  # took back the own vote
+            (song(3, "rock") | plain | {"votes": ["tom", "gone"]}, "", [tom]),  # a suggestion of the Auto-DJ
+            (song(4, "rock") | {"by": "DJ", "guest": None, "votes": ["host"]}, "", []),
+            (song(5, "rock") | plain | {"votes": ["kind:1", "tom"], "wisher": lea}, lea, [tom]),
+            (song(6, "rock", votes=0), "", []),
         ):
             await p._start(track | {"pos": 1})
-            self.assertEqual(p.state()["current"]["wishers"], names, track["name"])
+            now = p.state()["current"]
+            self.assertEqual((now["wisher"], now["likers"]), (wisher, likers), track["name"])
+
+    async def test_party_has_a_name(self):
+        p = self.party
+        p.ideas = [song(1, "rock", votes=0)]
+        await p.configure({"title": "  Ollis   Party " + "x" * 99})
+        self.assertEqual((p.state()["title"][:13], len(p.state()["title"]), len(p.ideas)), ("Ollis Party x", 60, 1))
+        self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).settings["title"][:11], "Ollis Party")
 
     async def test_same_name_and_year_is_the_same_guest(self):
         p, before = self.party, len(self.party.guests)
@@ -1544,7 +1552,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.remove_guest(tag)
         self.assertEqual((set(p.guests), p.kinds, p.aliases), ({"tom"}, [], {}))
         self.assertEqual([(t["uri"], t["guest"], t["votes"], t.get("downs", [])) for t in p.wishes], [("apple:2", None, ["tom"], []), ("apple:3", "tom", ["tom"], [])])
-        self.assertEqual((ids(p.ideas), p.state()["current"]["wishers"]), ([4], []))
+        self.assertEqual((ids(p.ideas), p.state()["current"]["wisher"]), ([4], ""))
         self.assertIsNone(p.state("lea")["profile"])  # the guest page asks for the name again
         with self.assertRaises(UserError):
             p.remove_guest(tag)

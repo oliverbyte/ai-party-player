@@ -92,7 +92,7 @@ async function refresh() {
   $('cancel').hidden = !editing;
   $('edit').hidden = $('search').hidden = $('kind').hidden = $('results').hidden = $('general').hidden = $('party').hidden = form;
   $('hello').textContent = s.name ? say('Hi {name}, what do you want to hear?', { name: s.name }) : say('Make a wish');
-  $('occasion').textContent = s.occasion;
+  $('occasion').textContent = s.title || s.occasion;
   $('running').hidden = !s.current;
   $('running-title').textContent = s.paused ? say('Paused right now') : say('Now playing');
   update($('playing'), s.current, () => {

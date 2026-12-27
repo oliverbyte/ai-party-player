@@ -38,6 +38,7 @@
   </section>
 
   <section id="tab-party" hidden>
+    <label>Name of the party <span class="dim">(on the big screen and the guest page, otherwise the occasion is shown)</span><input id="title" maxlength="60"></label>
     <div class="props">
       <label>Occasion<select id="occasion"></select></label>
       <label>Country or region<select id="country"></select></label>
@@ -336,7 +337,7 @@ function show(s) {
     $(id).value = s[id];
     $(id).classList.toggle('set', Boolean(s[id]));
   }
-  for (const id of ['details', 'volume']) if (document.activeElement !== $(id)) $(id).value = s[id];
+  for (const id of ['title', 'details', 'volume']) if (document.activeElement !== $(id)) $(id).value = s[id];
   $('autodj').checked = s.autodj;
   if (s.error) $('msg').textContent = s.error;
 }
@@ -357,6 +358,7 @@ $('genre').onchange = async e => {
   await act('/api/host/genre', { genre }, () => genre ? say('{genre} comes next. The Auto-DJ adds missing songs.', { genre: GENRES[genre] }) : say('Rules and Auto-DJ choose the next genre again.'));
   await settings();
 };
+$('title').onchange = e => store({ title: e.target.value.trim() });
 $('details').onchange = e => store({ details: e.target.value.trim() });
 $('autodj').onchange = e => store({ autodj: e.target.checked });
 $('volume').onchange = e => { const volume = +e.target.value; e.target.blur(); store({ volume }); };

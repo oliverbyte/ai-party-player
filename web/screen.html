@@ -10,6 +10,8 @@
   main { display: flex; flex-direction: column; min-height: 100vh; padding: 3vw 4vw; gap: 2.2em; }
   .label { color: var(--dim); font-size: 1.2em; margin: 0; }
   #genre { font-size: clamp(48px, 10.5vw, 260px); line-height: 1; letter-spacing: -.02em; margin: .08em 0 0; color: var(--accent); text-wrap: balance; overflow-wrap: break-word; }
+  #party { color: var(--text); overflow-wrap: anywhere; }
+  #party:not(:empty):has(+ :not(:empty))::after { content: ' · '; }
   #url { overflow-wrap: anywhere; max-width: 22em; }
   #decade { color: var(--text); white-space: nowrap; }
   #genre.long { font-size: clamp(40px, 7vw, 180px); }
@@ -60,7 +62,7 @@
 </style>
 <div id="lights" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b><b></b></div>
 <main>
-  <div><p id="kicker" class="label"></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
+  <div><p class="label"><b id="party"></b><span id="kicker"></span></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
   <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><p id="wisher" hidden></p><div id="progress"><div></div></div></div></div>
   <div class="foot">
     <div id="coming"><p id="until" class="label"></p><p id="next"></p></div>
@@ -95,16 +97,18 @@ poll(async () => {
   const s = await getState(), c = s.current;
   liven(s.paused ? 70 : c?.bpm, s.paused ? '' : c?.genre);
   const genre = c ? GENRES[c.genre] : say('Starting soon');
-  $('kicker').textContent = [s.paused ? say('Paused') : c ? say('Now') : s.occasion || 'AI Party Player', c && s.phase].filter(Boolean).join(' · ');
+  $('party').textContent = s.title || s.occasion || (c ? '' : 'AI Party Player');
+  $('kicker').textContent = [s.paused ? say('Paused') : c ? say('Now') : '', c && s.phase].filter(Boolean).join(' · ');
   const decade = c ? c.decade || s.decade : '';
   $('genre-name').textContent = genre;
   $('decade').textContent = decade;
   $('genre').className = (genre + decade).length > 13 ? 'long' : '';
   $('title').textContent = c ? c.name : say('Wish for the first song');
   $('artist').textContent = c ? c.artists : '';
-  const names = c?.wishers || [], some = names.length > 4 ? [...names.slice(0, 3), say('{n} others', { n: names.length - 3 })] : names;
-  $('wisher').hidden = !names.length;
-  $('wisher').textContent = names.length ? say('Wished for by {names}', { names: new Intl.ListFormat(document.documentElement.lang).format(some) }) : '';
+  const likers = c?.likers || [], some = likers.length > 4 ? [...likers.slice(0, 3), say('{n} others', { n: likers.length - 3 })] : likers;
+  const fans = [c?.wisher && say('Wished for by {name}', { name: c.wisher }), likers.length && say('Liked by {names}', { names: new Intl.ListFormat(document.documentElement.lang).format(some) })].filter(Boolean);
+  $('wisher').hidden = !fans.length;
+  $('wisher').textContent = fans.join(' · ');
   $('cover').hidden = !c?.cover;
   if (c?.cover && $('cover').src !== c.cover) $('cover').src = c.cover;
   $('progress').hidden = !c;
