@@ -53,7 +53,7 @@ const wish = t => song(t, el('button', { className: 'main', textContent: say('Wi
   }).finally(() => e.target.disabled = false);
 } }));
 
-/* A card that thanks the guest or announces the song, with a little confetti. It goes away on its own or with a tap. */
+/* A card that thanks the guest or announces the song, with a little confetti. It goes away on its own or with a tap anywhere. */
 let hiding;
 function cheer(title, t, ...lines) {
   const card = $('thanks'), colors = ['#ffb454', '#ff5d8f', '#5dd6ff', '#8bf09a', '#c79bff'];
@@ -68,7 +68,8 @@ function cheer(title, t, ...lines) {
   clearTimeout(hiding);
   hiding = setTimeout(() => card.hidden = true, 8000);
 }
-$('thanks').onclick = () => $('thanks').hidden = true;
+// A tap anywhere closes it, scrolling does not.
+addEventListener('pointerup', () => $('thanks').hidden = true);
 
 /* When a song will play, as far as the plan knows. */
 function coming(s, uri) {
