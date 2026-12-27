@@ -1933,6 +1933,13 @@ class Party:
         add("Order", t.get("pos") and T("Song {n} in the block, {most} at most", n=t["pos"], most=max(rules.most, t.get("of") or 0)), *t.get("place") or [])
         return out
 
+    def _wishers(self, track: dict) -> list[str]:
+        """The guests who wished or voted for the song, the first one ahead. The host is not one of them."""
+        first = track.get("guest")
+        names = [track.get("by")] if first else [track.get("wisher")]  # the latter with a general wish
+        names += [self.guests[g]["name"] for g in track.get("votes") or [] if g != first and g in self.guests]
+        return [n for n in names if n]
+
     def active(self) -> int:
         """Guests who have the guest page open or had it open a moment ago."""
         since = time.monotonic() - ACTIVE
@@ -2001,8 +2008,7 @@ class Party:
                     waiting[-1]["facts"] = self.facts(t | {"why": [why], "place": [], "pos": None})
         current = show(self.current) | {"era": running or self._decade_name(self.current)} if self.current else None
         if current:
-            # Which guest wished for it, also with a general wish. The host is not one.
-            current["wisher"] = self.current.get("by") if self.current.get("guest") else self.current.get("wisher") or ""
+            current["wishers"] = self._wishers(self.current)
         if current:  # in short for the guests: why this song, why this genre
             opening = self.current.get("opening") or ""
             current["reasons"] = [w for w in self.current.get("why") or [] if w != opening]

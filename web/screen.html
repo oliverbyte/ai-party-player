@@ -102,8 +102,9 @@ poll(async () => {
   $('genre').className = (genre + decade).length > 13 ? 'long' : '';
   $('title').textContent = c ? c.name : say('Wish for the first song');
   $('artist').textContent = c ? c.artists : '';
-  $('wisher').hidden = !c?.wisher;
-  $('wisher').textContent = c?.wisher ? say('Wished for by {name}', { name: c.wisher }) : '';
+  const names = c?.wishers || [], some = names.length > 4 ? [...names.slice(0, 3), say('{n} others', { n: names.length - 3 })] : names;
+  $('wisher').hidden = !names.length;
+  $('wisher').textContent = names.length ? say('Wished for by {names}', { names: new Intl.ListFormat(document.documentElement.lang).format(some) }) : '';
   $('cover').hidden = !c?.cover;
   if (c?.cover && $('cover').src !== c.cover) $('cover').src = c.cover;
   $('progress').hidden = !c;
