@@ -656,7 +656,7 @@ class Brain:
         return self._songs(answer)
 
     async def next_genre(
-        self, options: list[str], recent: list[dict], wished: dict[str, int], dancers: dict[str, int], short: list[str] | None = None
+        self, options: list[str], recent: list[dict], wished: dict[str, int], dancers: dict[str, int], short: list[str] | None = None, later: list[str] | None = None
     ) -> tuple[str, dict | str, str, str] | None:
         """The genre that suits the party best, why, and decade and language to focus on ("" = mixed).
 
@@ -672,7 +672,9 @@ class Brain:
             field = ""
         else:
             decade = " Also choose the decade the songs should come from, or an empty string for a mix. Vary the decades and mind the age of the guests."
-            if short:
+            if later:
+                decade += f" The decade has to be later than that of the last songs, so choose one of these: {', '.join(span(d) for d in later)}."
+            elif short:
                 decade += f" Too rare so far and therefore welcome now: {', '.join(span(d) for d in short)}."
             field = f'"decade": "one of {", ".join(d for d in DECADES if d)} or empty", '
         if self.language:

@@ -173,6 +173,11 @@
     "params": {}
   },
   {
+    "kind": "genre_newer",
+    "on": true,
+    "params": {}
+  },
+  {
     "kind": "genre_votes",
     "on": true,
     "params": {}

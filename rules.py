@@ -260,7 +260,7 @@ QUIET_PHASES = {
 DATED = {"ballroom": 1960, "swing": 1965, "folk": 1970}
 # When well-known songs of a genre came out, if not in every decade: from and to.
 GENRE_ERAS = {
-    "discofox": (1970, 2020), "ndw": (1980, 1980), "edm": (2000, 2020), "dnb": (1990, 2020), "eurodance": (1990, 2000), "techno": (1990, 2020), "trance": (1990, 2020), "house": (1990, 2020),
+    "disco": (1970, 1980), "discofox": (1970, 2020), "ndw": (1980, 1980), "edm": (2000, 2020), "dnb": (1990, 2020), "eurodance": (1990, 2000), "techno": (1990, 2020), "trance": (1990, 2020), "house": (1990, 2020),
     "hiphop": (1990, 2020), "rnb": (1990, 2020), "metal": (1970, 2020), "punk": (1970, 2020), "indie": (1980, 2020),
 }  # fmt: skip
 REMAKES = {"house", "edm", "techno", "trance", "eurodance", "dnb"}  # where old hits come back as new dance tracks
@@ -324,6 +324,7 @@ KINDS = {
     "explicit": ("limit", "Block explicit titles", "Without a time for the whole evening, otherwise only until that time. From 6 in the morning the block applies again.", {"from": {"type": "time?", "label": "allowed from", "default": ""}}, False),
     "genre_related": ("genre", "No similar genres in a row", "Otherwise the same group stays on the dance floor for too long. So rock is never followed directly by metal, indie or punk, house not by techno or EDM, disco not by soul, Schlager not by Ballermann. Wishes for them wait until another genre has played in between. In calm phases such as dinner the genre only changes where possible. A genre you choose yourself as the DJ is exempt.", {}, False),
     "genre_smooth": ("genre", "No harsh break", "Avoids changes that empty the dance floor, for example from Schlager to hip-hop, from R&B to techno or from dinner music to Ballermann.", {}, False),
+    "genre_newer": ("genre", "More modern from block to block", "Each block comes from a later decade than the one before where possible, for example first the 80s, then the 90s or the 2000s. After the latest decade it starts over with older hits. Genres that have no songs of a later decade wait if there are others. A decade you set at the DJ desk comes first.", {}, False),
     "genre_votes": ("genre", "Most votes", "Counts the votes of the wishes that would fit into the next block. So no genre wins just because of many single wishes.", {}, False),
     "genre_dance": ("genre", "Most guests dance to it", "Counts how many guests ticked the genre when they signed up. When the Auto-DJ chooses without wishes, it only takes genres somebody dances to and varies among them. In calm phases such as dinner this does not count.", {}, False),
     "genre_oldest": ("genre", "Waiting the longest", "The genre with the oldest open wish.", {}, False),

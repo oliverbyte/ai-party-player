@@ -140,6 +140,24 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(eras(wishes=songs(1970, first=50), ideas=ideas[:5], wanted=1980)[0][:4], [(1980, 1), (1980, 2), (1980, 3), (1970, 4)])
         self.assertEqual(eras(wishes=songs(1970), wanted=1980, autodj=False)[0], [(1970, 1)])
 
+    def test_blocks_get_more_modern(self):
+        def block(genre, era, first, votes=1):
+            return [song(first + i, genre, 100 + i, votes=votes, era=era) for i in range(4)]
+
+        def order(*blocks, r=None, **kw):
+            now = song(90, "rock", era=1990)
+            out, _ = plan(r or r_, genre="rock", count=4, current=now, era=1990, wishes=sum(blocks, []), decade=lambda t: t.get("era"), autodj=False, **kw)
+            return [t["era"] for t in out if t["pos"] == 1]
+
+        r_ = rules(without=("same_crowd", "genre_related", "genre_smooth"))
+        old, new, latest = block("latin", 1970, 1, votes=3), block("pop", 2000, 11), block("disco", 2010, 21, votes=2)
+        self.assertEqual(order(old, new), [2000, 1970])  # although it has fewer votes
+        self.assertEqual(order(old, new, latest), [2010, 1970, 2000])  # after the latest one back in time, then newer again
+        free = rules(without=("same_crowd", "genre_related", "genre_smooth", "genre_newer"))
+        self.assertEqual(order(old, new, r=free), [1970, 2000])
+        self.assertEqual(order(old, new, wanted=1990)[0], 1970)  # the host's decade makes it pointless
+        self.assertEqual(order(block("pop", 1980, 1, votes=3)[:2] + block("pop", 2000, 11)), [2000, 1980])
+
     def test_votes_choose_genre_and_songs(self):
         wishes = [song(1, "rock", votes=1), song(2, "latin", votes=3, at=5)]
         wishes += [song(10 + i, "latin", votes=1, at=9) for i in range(4)]
@@ -684,7 +702,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p.configure({"decade": "1985"})
         self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).settings["decade"], "1980")
         await p.configure({"decade": ""})
-        p.rules = rules(without=("guest_taste",))  # else pop would be the only genre left
+        p.rules = rules(without=("guest_taste", "genre_newer"))  # else pop would be the only genre left
         p.rules.phase = "party"
         with mock.patch.object(FakeBrain, "next_genre", mock.AsyncMock(return_value=("pop", "Alle singen mit.", "1990", "de"))):
             await p._choose_genre("rock")
@@ -1538,6 +1556,19 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(p.wishes[0]["votes"]), p.wishes[0]["downs"]), (2, ["tom"]))
         with self.assertRaises(UserError):
             p.vote("apple:1", "stranger", -1)
+
+    async def test_auto_dj_moves_on_in_time(self):
+        p = self.party
+        p.rules = rules()
+        await self.online()
+        for era, later in (("1980", {"1990", "2000"}), ("2010", {"2020"}), ("2020", {"1950", "1960", "1970"})):
+            await p._start(song(1, "rock", decade=era) | {"pos": 1})
+            self.assertIn(p._pick_decade("pop"), later)
+            with mock.patch.object(FakeBrain, "next_genre", mock.AsyncMock(return_value=("pop", "", "1980", ""))):
+                await p._choose_genre("rock")  # the model does not stick to it
+            self.assertIn(p.focus[p.auto[0]][0], later)
+        p.rules.phase = "warmup"  # nothing older than 1990 then
+        self.assertIn(p._pick_decade("pop"), {"1990", "2000"})
 
     async def test_another_decade_if_one_has_too_few_songs(self):
         p = self.party

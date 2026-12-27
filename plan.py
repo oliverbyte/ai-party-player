@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from lang import N, T, join, sentences
 from music import artist_names
-from rules import DECADES, GENRE_NAMES, QUIET_PHASES, Rules, choose, harsh, related, title
+from rules import DECADES, GENRE_ERAS, GENRE_NAMES, QUIET_PHASES, Rules, choose, harsh, related, title
 
 ENOUGH = 10  # so many suggestions that do not go together with the block, then look only for songs that can follow it
 HORIZON = 40  # songs planned at most
@@ -97,14 +97,25 @@ def by_tempo(tracks: list[dict]) -> list[dict]:
 
 
 def genre_tests(
-    rules: Rules, genre: str | None, wishes: list[dict], played: list[str], dancers: Counter
-) -> list:
-    """The host's rules for the next genre as functions, the lowest value wins."""
+    rules: Rules, genre: str | None, wishes: list[dict], played: list[str], dancers: Counter,
+    before: int | None = None, decade: Callable[[dict], int | None] = lambda t: None,
+) -> list:  # fmt: skip
+    """The host's rules for the next genre as functions, the lowest value wins. "before" is the decade of the last block."""
 
     def mine(g: str) -> list[dict]:
         return [t for t in wishes if t["genre"] == g][: rules.most]
 
+    def newer(g: str) -> float:
+        """0 for a later decade, then the same one, and to start over rather the oldest."""
+        if not before:
+            return 0
+        eras = [d for t in wishes if t["genre"] == g and (d := decade(t))]
+        if not eras:
+            return 0 if any(t["genre"] == g for t in wishes) or GENRE_ERAS.get(g, (0, 9999))[1] > before else 1
+        return 0 if max(eras) > before else 0.5 if before in eras else 1 + min(eras) / 10_000
+
     tests = {
+        "genre_newer": newer,
         "genre_related": lambda g: related(g, genre),
         "genre_smooth": lambda g: harsh(g, genre),
         "genre_votes": lambda g: -sum(map(score, mine(g))),
@@ -136,6 +147,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
     out: list[dict] = []
     now: list[str | None] = [None]  # genre of the latest block
     needs: list[Need] = []
+    epoch: int | None = s.era or (s.decade(s.current) if s.current else None)  # decade of the latest block
     later = list(s.later)
 
     def arranged(tracks: list[dict]) -> list[dict]:
@@ -149,13 +161,15 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             return (s.decade(s.current) if s.goal and s.current else None) or s.era, True
         if s.wanted:
             return s.wanted, False
-        for t in fixed + mine:
-            if decade := s.decade(t):
-                return decade, True
+        eras = [d for t in fixed or mine if (d := s.decade(t))]
+        if eras:
+            later = [d for d in eras if epoch and d > epoch and not fixed and rules.get("genre_newer") is not None]
+            return (later or eras)[0], True
         if genre in s.decades:
             return s.decades[genre], False
         eras = Counter(d for t in stock if (d := s.decade(t)))
-        decade = max(eras, key=lambda d: eras[d], default=None)
+        newer = rules.get("genre_newer") is not None and epoch or 0
+        decade = max(eras, key=lambda d: (d > newer, eras[d]), default=None)
         return decade, eras[decade] >= target
 
     def fill(genre: str, done: int, floor: float | None, opening: dict | str, asked: bool = False, order=None) -> int:
@@ -365,7 +379,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             new, reason = forced, T("The DJ chose {genre}", genre=T(GENRE_NAMES[forced]))
             forced = None
         elif others:
-            tests = [(k, f) for k, f in genre_tests(rules, genre, wishes, played, s.dancers) if f]
+            tests = [(k, f) for k, f in genre_tests(rules, genre, wishes, played, s.dancers, None if s.wanted else epoch, s.decade) if f]
             best, rule = choose(others, tests)
             new = best[0]
             if rule == "genre_votes":
@@ -397,5 +411,6 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             break
         if got := fill(new, 0, None, reason, asked):
             genre, done = new, got
+            epoch = s.decade(out[-got]) or epoch
             now[0] = genre
     return out, needs

@@ -608,13 +608,32 @@ class Party:
         """A decade for the next block of the genre: one that came too short so far, "" if any will do."""
         if self.rules.get("one_decade") is None or self.settings["decade"]:
             return ""
+        if sum(g == genre for g, _ in self.empty_eras) >= 2:
+            return ""  # better any song of the genre than searching on and on
         first, last = GENRE_ERAS.get(genre, (0, 9999))
         first = max(first, self._earliest(genre) // 10 * 10)
         eras = {d: share for d, share in self._eras().items() if share} or dict.fromkeys([d for d in DECADES if d], 1.0)
         eras = {d: share for d, share in eras.items() if first <= int(d) <= last and (genre, d) not in self.empty_eras}
+        if steps := self._next_decades(list(eras), genre):
+            eras = {d: eras[d] for d in steps}
         heard = self._heard()
         whole, total = sum(eras.values()), sum(heard[d] for d in eras) + 4
         return max(eras, key=lambda d: eras[d] / whole * total - heard[d], default="")
+
+    def _next_decades(self, decades: list[str], genre: str | None = None) -> list[str]:
+        """The one or two decades after that of the last block, or the oldest ones to start over, [] if the rules do not care."""
+        if self.rules.get("genre_newer") is None or self.settings["decade"]:
+            return []
+        before = self._decade(self.history[-self.count]) if self.current and 0 < self.count <= len(self.history) else None
+        for t in self.plan()[0] if genre is None or genre != self.forced else []:  # what the host chose comes next
+            if t["pos"] == 1:
+                if t["genre"] == genre:
+                    break
+                before = self._decade(t) or before
+        if not before:
+            return []
+        decades = sorted(decades)
+        return ([d for d in decades if int(d) > before] or [d for d in decades if int(d) != before] or decades)[:2]
 
     def _lean(self, year: int | None) -> float:
         """More than 1 for songs of a decade that came too short, less for one that was on too often."""
@@ -1543,9 +1562,12 @@ class Party:
             return [g for g in waiting if genre not in CALM and self.rules.suits_crowd(genre, g, native=True)]
 
         options = [g for g in options if leads(g)] or options
+        eras = [d for d, share in self._eras().items() if share] or [d for d in DECADES if d]
+        steps = self._next_decades(eras)
+        before = int(steps[0]) - 1 if steps else None  # the genre needs songs from then on
         # Whether anyone dances is enough here, else the same few genres would always win.
         anyone = Counter(dict.fromkeys(dancers, 1))
-        tests, rule = genre_tests(self.rules, after, self.wishes, played, anyone), None
+        tests, rule = genre_tests(self.rules, after, self.wishes, played, anyone, before, self._decade), None
         kinds = [k for k, _ in tests]
         if late:  # alternate instead of asking for the most suitable one every time
             tests = [t for t in tests if t[0] not in ("genre_mood", "genre_rest")]
@@ -1555,7 +1577,7 @@ class Party:
         options, rule = choose(options, tests[:at])
         if at < len(tests) and len(options) > 1:
             short = [d for d in self._eras() if self._lean(int(d)) > 1.2]
-            if answer := await self.brain.next_genre(options, self.history[-30:], liked, dancers, short):
+            if answer := await self.brain.next_genre(options, self.history[-30:], liked, dancers, short, steps):
                 genre, reason, *focus = answer
                 born = self._born()
                 if focus[0] and born and self.rules.get("guest_taste") is not None and self._grew_up(int(focus[0]) + 9) * 3 < len(born):
@@ -1564,6 +1586,8 @@ class Party:
                     focus[0] = ""  # too old for this phase
                 if focus[0] and self._lean(int(focus[0])) < 1:
                     focus[0] = ""  # was on often enough, a mix is better
+                if focus[0] not in (steps or DECADES):
+                    focus[0] = ""
                 focus[0] = focus[0] or self._pick_decade(genre)
                 self.focus[genre] = tuple(focus)
                 focus = [T(name) for name in (DECADES[focus[0]], LANGUAGES[focus[1]][0]) if name != DECADES[""]]

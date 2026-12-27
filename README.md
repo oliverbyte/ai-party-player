@@ -174,6 +174,9 @@ still wish for them.
 By default 40 % are from the youth of the guests, the rest are newer and older hits. In house, EDM, techno, trance, Eurodance and
 Drum & Bass about half of the suggestions are modern remakes of hits the guests know from their youth.
 
+"More modern from block to block" moves on in time where possible: after a block of the 80s comes one of the 90s or
+2000s. After the latest decade it goes back to older hits and starts over.
+
 While guests arrive and the dance floor warms up, the Auto-DJ plays no disco and only songs from 1990 on. Older hits are kept for the peak of the party.
 Guests may still wish for them, wishes for genres such as disco then wait for that phase.
 
