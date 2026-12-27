@@ -52,7 +52,7 @@ const wish = t => song(t, el('button', { className: 'main', textContent: say('Wi
 } }));
 
 /* Why the genre of a block is on. */
-const whyGenre = t => t.genre_why ? el('p', { className: 'why' }, el('b', { textContent: say('Why {genre}?', { genre: GENRES[t.genre] }) }), ' ' + t.genre_why) : null;
+const whyGenre = t => t.genre_why ? el('p', { className: 'why' }, el('b', { textContent: say('Why?') }), ' ' + t.genre_why) : null;
 
 function planned(t) {
   const label = t.starts ? say('approx. {time}', { time: clock(t.starts) }) : '';
