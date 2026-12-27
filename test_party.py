@@ -1197,6 +1197,33 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p._serve_kinds()
         self.assertEqual([(t["uri"], t["genre"]) for t in p.wishes], [("apple:7", "schlager")])
 
+    async def test_host_makes_the_block_longer(self):
+        p = self.party
+        with self.assertRaises(UserError):
+            p.extend()
+        await self.online()
+        await p.wish(song(1, "rock", bpm=100))
+        await p.tick()
+        p.wishes = [song(i, "pop", 90 + i, 3) for i in (31, 32, 33, 34)]
+        p.ideas = [song(i, "rock", 100 + i, 0) for i in range(2, 9)]
+        size = len(p.rest_of_block()) + 1
+        self.assertEqual(size, p.rules.most)
+        for n in (1, 2):  # one more each time, although others wait
+            p.extend()
+            self.assertEqual(len(p.rest_of_block()) + 1, size + n)
+        self.assertEqual(p.state()["missing"], 0)
+        p.remove(p.rest_of_block()[-1]["uri"])  # does not come back as another song
+        self.assertEqual(len(p.rest_of_block()) + 1, size + 1)
+        p.ideas = []
+        self.assertEqual(p.state()["missing"], size)
+        self.assertEqual((p.plan()[1][0].genre, p.plan()[1][0].songs), ("rock", size))
+        p.ideas = [song(i, "rock", 100 + i, 0) for i in range(2, 9)]
+        genres = []
+        for _ in range(size + 1):
+            await p.report({"type": "ended", "serial": p.serial})
+            genres.append(p.current["genre"])
+        self.assertEqual((genres, p.goal), (["rock"] * size + ["pop"], 0))  # only this block
+
     async def test_host_jumps_to_a_later_genre(self):
         p = self.party
         p.rules = rules(without=("same_crowd",))

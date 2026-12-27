@@ -126,6 +126,7 @@ the order, which then outranks tempo and votes until that block is over.
 
 The guest page shows the running song, and "Why?" unfolds in short why it plays. Every block, running or planned,
 says there why its genre was chosen, on the host page in more detail.
+"+ 1 more song" makes the running block one song longer than the rules say, and the Auto-DJ picks a song that fits.
 "Play now" next to a later genre goes straight to it. Suggestions and wishes before it are planned anew.
 ✕ leaves out the whole genre: it pauses for two blocks, and wishes for it wait. Songs do not overlap, since Apple's web player
 plays one at a time, but the next one is loaded early, so one fades out and the other fades in without a gap.

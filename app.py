@@ -395,6 +395,12 @@ async def host_skip_block(request: web.Request):
     return ok(genre=request.app[PARTY].skip_block(await song_uri(request)))
 
 
+@routes.post("/api/host/extend")
+async def host_extend(request: web.Request):
+    request.app[PARTY].extend()
+    return ok()
+
+
 @routes.post("/api/host/skip")
 async def host_skip(request: web.Request):
     await request.app[PARTY].skip()

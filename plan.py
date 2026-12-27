@@ -23,6 +23,7 @@ class Situation:
     rules: Rules
     genre: str | None = None  # of the running block
     count: int = 0  # songs of the running block so far, including the current one
+    goal: int = 0  # songs the running block should get because the host wants more than the rules, 0 if not
     bpm: float | None = None  # of the current song
     wishes: list[dict] = field(default_factory=list)  # only those that may play now
     ideas: list[dict] = field(default_factory=list)  # suggestions of the Auto-DJ
@@ -54,6 +55,7 @@ class Need:
     floor: float | None = None  # tempo
     since: int | None = None  # no song of an earlier decade
     native: bool = False  # the song before is sung in the language of the country
+    running: bool = field(default=False, compare=False, repr=False)  # for the running block
 
 
 def votes(track: dict) -> int:
@@ -143,6 +145,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         Without it this is a new block, which may have been arranged ahead."""
         nonlocal wishes, ideas
         before = now[0]
+        goal = s.goal if done else 0
+        most = max(rules.most, goal)
         floor = floor if rules.rising else None
         here = {t["uri"]: t for t in wishes + ideas if t["genre"] == genre}
         moved = True
@@ -152,9 +156,9 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             if order:
                 later.remove(group)
         reserved = {uri for uris, _ in later for uri in uris}  # they belong to another block
-        fixed = [here[uri] for uri in order if uri in here][: rules.most - done]
+        fixed = [here[uri] for uri in order if uri in here][: most - done]
         by_host = fixed if moved else []
-        room = rules.most - done - len(fixed)
+        room = most - done - len(fixed)
         seen = set(s.artists) if done else set()
         for t in fixed:
             seen |= artist_names(t)
@@ -197,9 +201,10 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         rivals = any(t["genre"] != genre for t in wishes)
         # Without an upper limit there still has to be an end to filling up.
         full = min(rules.most, max(rules.least, 4))
-        target = (rules.least if rivals and not asked else full) - done - len(fixed)
+        target = max(rules.least if rivals and not asked else full, goal) - done - len(fixed)
         fillers, stock = [], []
-        if s.autodj or asked:
+        search = s.autodj or asked or goal
+        if search:
             stock = [t for t in ideas if t["genre"] == genre and follows(t)]
             stock = [t for t in stock if t not in fixed and t["uri"] not in reserved]
             known = "song_known" in song_rules
@@ -212,11 +217,11 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                     break
         missing = target - len(chosen) - len(fillers)
         block = fixed + arranged(chosen + fillers) if moved else arranged(fixed + chosen + fillers)
-        if (s.autodj or asked) and missing > 0 and genre != "other":
+        if search and missing > 0 and genre != "other":
             if block and len(stock) - len(fillers) >= ENOUGH:
                 floor = max((t["bpm"] for t in block if t.get("bpm")), default=floor) if rules.rising else None
                 since = max((s.decade(t) or 0 for t in block), default=0) or since if rules.modern else None
-            needs.append(Need(genre, songs=missing, floor=floor, since=since))
+            needs.append(Need(genre, songs=missing, floor=floor, since=since, running=bool(done)))
         scarce = len(mine) > len(chosen)
         last, total = start, done + len(block)
         for i, t in enumerate(block):
@@ -267,7 +272,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
 
     genre, done, forced, auto = s.genre, s.count, s.forced, s.auto
     now[0] = genre
-    if genre and done and not s.over and not forced and done < rules.most:
+    if genre and done and not s.over and not forced and done < max(rules.most, s.goal):
         done += fill(genre, done, s.bpm, "", s.chosen, s.order)
 
     while len(out) < HORIZON:

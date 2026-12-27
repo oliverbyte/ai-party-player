@@ -137,6 +137,7 @@ class Party:
         self.spare: list[dict] = []
         self.current: dict | None = None
         self.count = 0  # songs of the running genre block
+        self.goal = 0  # how many songs the host wants in it if that is more than usual
         self.history: list[dict] = []
         self.paused = False
         self.forced: str | None = None  # genre the host chose for the next block
@@ -188,7 +189,7 @@ class Party:
             if time.time() - old["at"] < EVENING:
                 self.guests, self.wishes = old["guests"], old["wishes"]
                 self.kinds = old.get("kinds", [])
-                self.current, self.count = old["current"], old["count"]
+                self.current, self.count, self.goal = old["current"], old["count"], old.get("goal", 0)
                 self.disliked = set(old.get("disliked", []))
                 self.history = [t for t in old["history"] if time.time() - t["at"] < EVENING]
                 for t in self.wishes + self.history + ([self.current] if self.current else []):
@@ -206,7 +207,7 @@ class Party:
     def save(self):
         data = {
             "at": time.time(), "guests": self.guests, "wishes": self.wishes, "kinds": self.kinds,
-            "current": self.current, "count": self.count, "history": self.history,
+            "current": self.current, "count": self.count, "goal": self.goal, "history": self.history,
             "paused": self.paused, "position": self.elapsed(), "disliked": sorted(self.disliked),
         }  # fmt: skip
         with contextlib.suppress(OSError):
@@ -870,12 +871,15 @@ class Party:
 
     def remove(self, uri: str, guest: str | None = None):
         """Withdraw a wish. The host may remove any song that is planned."""
+        rest = self.rest_of_block()
         for t in [t for t in self.wishes if t["uri"] == uri and not guest]:
             self._avoid(t)
         if guest:
             self._did(guest, "wishes", -sum(t["uri"] == uri and t["guest"] == guest for t in self.wishes))
         self.wishes = [t for t in self.wishes if t["uri"] != uri or (guest and t["guest"] != guest)]
         if not guest:
+            if self.goal and any(t["uri"] == uri for t in rest):
+                self.goal -= 1  # else another song would take its place
             self.ideas = [t for t in self.ideas if t["uri"] != uri]
         self.save()
 
@@ -936,7 +940,7 @@ class Party:
         genre = now["genre"] if now else (self.history[-1]["genre"] if self.history else None)
 
         def allowed(g: str) -> bool:
-            return rules.allowed(g) or g == self.chosen  # the host may ignore time and phase
+            return rules.allowed(g) or g == self.chosen or self.goal and g == genre  # the host may ignore time and phase
 
         def distinct(tracks: list[dict], used: set[str]) -> list[dict]:
             """Every title only once, no matter which version or artist."""
@@ -953,6 +957,7 @@ class Party:
                 rules=rules,
                 genre=genre,
                 count=self.count,
+                goal=self.goal,
                 bpm=now.get("bpm") if now else None,
                 wishes=[t for t in wishes if allowed(t["genre"]) and not self._left_out(t)],
                 ideas=[
@@ -1069,6 +1074,7 @@ class Party:
         same = self.current and self.current["genre"] == track["genre"] and track.get("pos", 1) > 1
         self.count = self.count + 1 if same else 1
         if not same:
+            self.goal = 0
             self.skipped = {g: s | {"left": s["left"] - 1} for g, s in self.skipped.items() if s["left"] > 1 and g != track["genre"]}
         ahead = next((g for g in self.later if track["uri"] in g[0]), None)
         if ahead:
@@ -1126,7 +1132,7 @@ class Party:
         """Go on. The current song keeps playing while the genre just chosen is being searched."""
         self._need_player()
         until, serial = time.monotonic() + SKIP_PATIENCE, self.serial
-        while time.monotonic() < until and (self.settings["autodj"] or self.chosen):
+        while time.monotonic() < until and (self.settings["autodj"] or self.chosen or self.goal):
             plan, _ = self.plan()
             if plan and self.forced in (None, plan[0]["genre"]):
                 break
@@ -1151,7 +1157,7 @@ class Party:
         genre = (await self.brain.classify([track]))[0]
         track = dict(next((t for t in self.wishes if t["uri"] == track["uri"]), track)) | {"genre": genre}
         await self.brain.add_tempo([track])
-        same = self.current and self.current["genre"] == genre and self.count < self.rules.most
+        same = self.current and self.current["genre"] == genre and self.count < max(self.rules.most, self.goal)
         pos = self.count + 1 if same else 1
         why = [T("The DJ started this song at once")]
         await self._start(track | {"pos": pos, "of": max(pos, min(self.rules.most, 4)), "why": why, "place": []})
@@ -1215,9 +1221,21 @@ class Party:
         if self.current and self.current["genre"] == genre:
             raise UserError("{genre} is playing already", genre=T(GENRE_NAMES[genre]))
         self.skipped.pop(genre, None)
+        self.goal = 0
         self.forced = self.chosen = genre
         self.focus.pop(genre, None)
         self._hurry()
+
+    def extend(self):
+        """Host: one more song in the running block than planned, the Auto-DJ looks for it."""
+        self._need_player()
+        if not self.current:
+            raise UserError("Nothing is playing")
+        self.forced = None  # the host has changed their mind
+        missing = sum(n.songs for n in self.plan()[1] if n.running)  # still being looked for
+        self.goal = self.count + len(self.rest_of_block()) + missing + 1
+        self._hurry()
+        self.save()
 
     def _hurry(self):
         """Drop the running search, something else is more urgent now."""
@@ -1373,7 +1391,7 @@ class Party:
         if online and len(ready) < STOCK and now > self.stock_at and (not self.stocking or self.stocking.done()):
             self.stocking = asyncio.create_task(self._fill_stock())
         idle = self.thinking is None or self.thinking.done()
-        if idle and (self.settings["autodj"] and online or self.chosen):
+        if idle and (self.settings["autodj"] and online or self.chosen or self.goal):
             _, needs = self.plan()
             for need in needs:
                 if self.resting.get((need.genre, need.floor, need.since), 0) < now:
@@ -1840,7 +1858,7 @@ class Party:
             add("Original", T("not known to be a cover"))
         version = "Radio edit" if radio_edit(t) else "Remix" if foreign_mix(t) else "Live version" if LIVE.search(t["name"]) else "Long version" if LONG.search(t["name"]) else ""
         add("Version", version and T(version))
-        add("Order", t.get("pos") and T("Song {n} in the block, {most} at most", n=t["pos"], most=rules.most), *t.get("place") or [])
+        add("Order", t.get("pos") and T("Song {n} in the block, {most} at most", n=t["pos"], most=max(rules.most, t.get("of") or 0)), *t.get("place") or [])
         return out
 
     def active(self) -> int:
@@ -1924,7 +1942,8 @@ class Party:
             "occasion": T(self.settings["occasion"]),
             "phase": T(PHASES[self.settings["phase"]][0]) if self.settings["phase"] else "",
             "decade": T(DECADES[self.settings["decade"]]) if self.settings["decade"] else "",
-            "searching": bool(needs) and (online and self.settings["autodj"] or bool(self.chosen)),
+            "searching": bool(needs) and (online and self.settings["autodj"] or bool(self.chosen or self.goal)),
+            "missing": max(self.goal - self.count - len(self.rest_of_block()), 0) if self.current else 0,  # songs the host wants in addition
             "upcoming": upcoming,
             "waiting": waiting,
             "kinds": self._kinds_of(guest) if guest else [],
