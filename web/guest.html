@@ -62,7 +62,8 @@ function cheer(title, t, ...lines) {
     bit.style.cssText = `left:${4 + i * 5.4}%;background:${colors[i % 5]};--x:${Math.round(Math.random() * 80 - 40)}px;--y:${-60 - Math.round(Math.random() * 110)}px;animation-delay:${Math.round(Math.random() * 180)}ms`;
     return bit;
   });
-  card.replaceChildren(...confetti, t?.cover ? el('img', { src: t.cover, alt: '' }) : '', el('div', {}, el('b', { textContent: title }), ...lines.filter(Boolean).map(text => el('p', { textContent: text }))));
+  card.replaceChildren(...confetti, t?.cover ? el('img', { src: t.cover, alt: '' }) : '', el('div', {}, el('b', { textContent: title }), ...lines.filter(Boolean).map(text => el('p', { textContent: text }))),
+    el('button', { className: 'close', textContent: '✕', ariaLabel: say('Close'), onclick: () => card.hidden = true }));
   card.hidden = false;
   card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; // pops up again for the next one
   clearTimeout(hiding);

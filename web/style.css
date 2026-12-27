@@ -99,7 +99,8 @@ select.set { border-color: var(--accent); color: var(--accent); }
   background: linear-gradient(135deg, #3a2a12, #35172b); border: 1px solid var(--accent); box-shadow: 0 10px 40px #000a; cursor: pointer; animation: pop .45s cubic-bezier(.2, 1.5, .4, 1); }
 .thanks[hidden] { display: none; }
 .thanks > img { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; flex: none; }
-.thanks > div { min-width: 0; overflow-wrap: anywhere; }
+.thanks > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.thanks .close { flex: none; align-self: flex-start; margin: -6px -8px 0 0; padding: 6px 10px; border: 0; background: none; color: var(--text); }
 .thanks b { font-size: 19px; color: var(--accent); }
 .thanks p { margin: 3px 0 0; }
 .thanks > i { position: absolute; top: 0; width: 8px; height: 12px; border-radius: 2px; opacity: 0; animation: confetti 1.5s ease-out; pointer-events: none; }
