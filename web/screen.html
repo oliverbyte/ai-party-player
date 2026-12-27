@@ -31,7 +31,12 @@
   .invite p { margin: .2em 0 0; }
   .invite #guests { margin: 0 0 .5em; font-size: 1.3em; color: var(--accent); }
   .dim { font-size: .9em; }
-  #start { position: fixed; right: 1.2em; top: 1.2em; }
+  #tools { position: fixed; right: 1.2em; top: 1.2em; display: flex; gap: .6em; align-items: center; }
+  #full { padding: .5em; line-height: 0; transition: opacity .4s; }
+  #full svg { width: 1.6em; height: 1.6em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* Nobody is at the computer: only the show is left. */
+  .idle { cursor: none; }
+  .idle #full:not(:focus-visible) { opacity: 0; }
   #alert { position: fixed; left: 50%; top: 1em; translate: -50% 0; background: var(--card); margin: 0; }
   /* Soft lights that wander behind everything and swell once per bar. They move even if the computer asks for reduced
      motion: this page is a show for the whole room, and the host wants it. Only transform and opacity change, which costs hardly any power. */
@@ -70,7 +75,7 @@
   </div>
 </main>
 <p id="alert" class="note" role="alert" hidden></p>
-<button id="start" class="main" hidden>Play music here</button>
+<div id="tools"><button id="start" class="main" hidden>Play music here</button><button id="full" title="Full screen (F)" aria-label="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button></div>
 <script type="module">
 import { $, GENRES, api, getState, say, many, update, poll } from '/web/common.js';
 import { prepare, start } from '/web/player.js';
@@ -92,6 +97,23 @@ function liven(bpm, genre) {
   root.setProperty('--glare', part(90, 155));
   root.setProperty('--beams', (.6 * part(115, 165)).toFixed(2));
 }
+
+// Full screen by button, by the key F or by a double click. The button and the mouse pointer hide while the mouse rests.
+const root = document.documentElement;
+const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {});
+const drawFull = () => $('full').querySelector('path').setAttribute('d', document.fullscreenElement ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+if (document.fullscreenEnabled) {
+  $('full').hidden = false;
+  $('full').onclick = e => { toggleFull(); if (e.detail) $('full').blur(); }; // else a key makes it visible again
+  document.onfullscreenchange = drawFull;
+  document.ondblclick = e => { if (!e.target.closest('button')) toggleFull(); };
+  document.onkeydown = e => { if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFull(); };
+  drawFull();
+}
+let rest;
+const wake = () => { root.classList.remove('idle'); clearTimeout(rest); rest = setTimeout(() => root.classList.add('idle'), 3000); };
+addEventListener('pointermove', wake);
+wake();
 
 poll(async () => {
   const s = await getState(), c = s.current;

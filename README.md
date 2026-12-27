@@ -54,6 +54,7 @@ uv run app.py
 
 - **Big screen:** the address printed at the start, or the link on the host page, on the computer connected to the speakers. Press
   "Play music here" and sign in to Apple Music once. This tab plays the music, keep it open.
+  The button at the top right, the key F or a double click switches to full screen.
 - **Host page:** <http://127.0.0.1:8420/admin> on this computer, or on your phone in the same Wi-Fi
   with the local QR code or link under Party. Do not share that link. To lock out all phones, delete
   `.admin-key` and restart.
