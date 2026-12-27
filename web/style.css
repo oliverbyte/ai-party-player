@@ -94,8 +94,8 @@ select.set { border-color: var(--accent); color: var(--accent); }
 .person .head > :first-child { flex: 1; min-width: 0; }
 .person .head > :nth-child(2) { flex: none; font-size: 14px; }
 .person .here { color: var(--accent); }
-/* The card that thanks a guest, above the bar with the running song */
-.thanks { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: 96px; max-width: 520px; margin: 0 auto; display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px;
+/* The card that thanks a guest */
+.thanks { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px;
   background: linear-gradient(135deg, #3a2a12, #35172b); border: 1px solid var(--accent); box-shadow: 0 10px 40px #000a; cursor: pointer; animation: pop .45s cubic-bezier(.2, 1.5, .4, 1); }
 .thanks[hidden] { display: none; }
 .thanks > img { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; flex: none; }
