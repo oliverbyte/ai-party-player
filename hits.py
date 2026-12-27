@@ -72,6 +72,11 @@ class PartyHits:
         """In how many party playlists a song has to be to belong to the n biggest hits, 0 if that is not known yet."""
         return self.ranking[min(n, len(self.ranking)) - 1] if self.ranking else 0
 
+    def for_peak_time(self, track: dict) -> bool:
+        """Whether the song is more at home in party playlists than in those for summer and a good mood."""
+        (party, parties), (light, summers) = self.count(track, "party"), self.count(track, "vibes")
+        return bool(parties and summers) and party / parties > (light + 1) / summers  # one more, as small counts say little
+
     def _use(self, data: dict):
         self.country, self.at = data["country"], data["at"]
         self.lists = {m: (n, songs) for m, (n, songs) in data["lists"].items()}

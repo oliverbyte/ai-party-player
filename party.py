@@ -479,7 +479,7 @@ class Party:
     def _party_only(self, genre: str) -> int:
         """In how many public party playlists a song has to be right now, 0 if that does not matter."""
         rule = self.rules.get("party_only")
-        return 0 if not rule or self.rules.phase in QUIET_PHASES | {"kids", "vibes"} or genre in NICHE or not self.rules.suits_phase(genre) else rule["n"]
+        return 0 if not rule or self.rules.phase in QUIET_PHASES | {"kids"} or genre in NICHE or not self.rules.suits_phase(genre) else rule["n"]
 
     def _choices(self, genre: str, used: set[str]) -> list[str]:
         hits = self.brain.hits
@@ -494,8 +494,9 @@ class Party:
         rule = self.rules.get("save_hits")
         if not rule or self.rules.phase != "vibes" or not self.rules.suits_phase(genre):
             return False
-        least = self.brain.hits.biggest(rule["n"])
-        return bool(least) and self.brain.hits.count(track, "party")[0] >= least
+        hits = self.brain.hits
+        least = hits.biggest(rule["n"])
+        return bool(least) and hits.count(track, "party")[0] >= least or hits.for_peak_time(track)
 
     def _party_song(self, track: dict, genre: str) -> bool:
         if self._saved(track, genre):
@@ -503,7 +504,7 @@ class Party:
         least = self._party_only(genre)
         if not least:
             return True
-        count, total = self.brain.hits.count(track, "party")
+        count, total = self.brain.hits.count(track, "vibes" if self.rules.phase == "vibes" else "party")
         return not total or count >= least  # the playlists may not be counted yet
 
     def _remake(self, track: dict, genre: str) -> bool:

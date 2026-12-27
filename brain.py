@@ -607,9 +607,9 @@ class Brain:
         if decade:
             tempo += f" Only songs first released {span(decade)}, no later covers or remixes."
         if self.rules.phase == "vibes" and self.rules.suits_phase(genre):
-            tempo += " Take well-known, light feel-good songs that sound like summer. No album tracks or insider tips."
+            tempo += " Take well-known, light feel-good songs that sound like summer. No album tracks or insider tips, no Schlager and nothing that sounds like it."
             if self.rules.get("save_hits") is not None:
-                tempo += " Leave out the biggest party hits that fill every dance floor, they are saved for later."
+                tempo += " Leave out the biggest party hits that fill every dance floor and all R&B, hip-hop and dancehall bangers, they are saved for later."
         elif self.rules.get("song_known") is not None:
             tempo += (
                 f" Take the songs that people in {self.land()} really play at such a moment of a private party, those found in most "

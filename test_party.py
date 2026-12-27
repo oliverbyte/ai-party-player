@@ -702,8 +702,8 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p = self.party
         h = PartyHits(None)
         lists = {
-            "party": (100, {"macarena": {"losdelrio": 80}, "waves": {"mrprobz": 5}}),
-            "vibes": (50, {"macarena": {"losdelrio": 20}, "waves": {"mrprobz": 30}}),
+            "party": (100, {"macarena": {"losdelrio": 80}, "waves": {"mrprobz": 5}, "getbusy": {"seanpaul": 14}}),
+            "vibes": (50, {"macarena": {"losdelrio": 20}, "waves": {"mrprobz": 30}, "getbusy": {"seanpaul": 2}}),
         }
         h._use({"country": "DE", "at": 1, "lists": lists})
         big, light = song(1, "pop", votes=0, name="Macarena", artists="Los Del Rio"), song(2, "pop", votes=0, name="Waves", artists="Mr. Probz")
@@ -711,6 +711,8 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p.configure({"phase": "vibes"})
             p.rules.get("save_hits")["n"] = 1
             self.assertEqual([p._suits(t, "pop") for t in (big, light)], [False, True])
+            peak, unknown = song(3, "pop", votes=0, name="Get Busy", artists="Sean Paul"), song(4, "pop", votes=0, name="B-Side", artists="Nobody")
+            self.assertEqual([p._suits(t, "pop") for t in (peak, unknown)], [False, False])  # one for peak time, one in no summer playlist
             self.assertEqual(p._choices("pop", set()), ["mrprobz: waves"])
             self.assertTrue(p._suits(big | {"votes": ["lea"]}, "pop"))  # guests may wish for it
             await p.configure({"phase": "party"})
