@@ -131,7 +131,7 @@ jq -c 'select(.event == "song") | [.at, .song.artists, .song.name, .why]' logs/2
    In the phase "Couples dancing" it plays no oldies, only songs from the youth of the guests or later.
 3. **Order in the block:** no song is older or slower than the one before, and where possible the biggest hit comes last. A wish that does not fit in waits for the
    next block of its genre.
-4. **After 4 songs** the genre changes. The same genre never plays in two blocks in a row, unless
+4. **After 4 songs** the genre changes. At least two other genres (adjustable) play before one comes back, unless
    nothing else is available. Then music is better than silence.
 5. **The same title never plays twice**, not even as another version or by another artist.
 6. **No artist twice in one block**, not even as a guest on another song. Further wishes wait for the next block.

@@ -208,6 +208,26 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(out[0]["genre"], "house")
         self.assertIn("passen nicht direkt danach", out[0]["why"][0])
 
+    def test_two_other_genres_in_between(self):
+        r = rules(without=("same_crowd", "genre_related", "phase_waits"))
+        kw = dict(genre="pop", count=4, played=["rock"] * 4 + ["pop"] * 4)
+        ideas = [song(20 + i, "latin", 100 + i, votes=0) for i in range(4)]
+        wishes = [song(i, "rock", votes=9) for i in range(4)]
+        out, needs = plan(r, wishes=wishes, **kw)
+        self.assertEqual((out, needs), ([], [Need(None, after="pop")]))  # rock was on just before pop
+        out, _ = plan(r, wishes=wishes, ideas=ideas, auto=("latin", ""), **kw)
+        self.assertEqual([t["genre"] for t in out], ["latin"] * 4 + ["rock"] * 4)
+        out, _ = plan(r, wishes=wishes, autodj=False, **kw)  # nobody can bridge the gap
+        self.assertEqual(out[0]["genre"], "rock")
+        out, _ = plan(r, wishes=wishes, forced="rock", **kw)
+        self.assertEqual(out[0]["genre"], "rock")
+        ideas = [t | {"genre": "rock"} for t in ideas]
+        self.assertEqual(plan(r, ideas=ideas, auto=("rock", ""), **kw), ([], [Need(None, after="pop")]))
+        self.assertEqual(len(plan(r, ideas=ideas, auto=("rock", ""), cramped=True, **kw)[0]), 4)
+        self.assertFalse({"rock", "pop"} & set(r.auto_genres("pop", kw["played"])[0]))
+        r.phase = "couples"  # there two genres take turns
+        self.assertIn("schlager", r.auto_genres("discofox", ["schlager"] * 4 + ["discofox"] * 4)[0])
+
     def test_never_the_same_genre_twice(self):
         wishes = [song(i, "rock") for i in range(5)]
         ideas = [song(20 + i, "latin", 100 + i, votes=0) for i in range(4)]
@@ -817,7 +837,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_language_guides_the_auto_dj_only(self):
         p = self.party
-        p.rules = rules(without=("same_crowd",))
+        p.rules = rules(without=("same_crowd", "no_same_genre"))
         await p.configure({"language": "de"})
         p.ideas = [song(1, "rock", votes=0, language="en"), song(2, "rock", votes=0, language="de")]
         p.auto = ("rock", "")
@@ -1149,6 +1169,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
     async def test_host_arranges_later_blocks(self):
         p = self.party
         p.rules = rules(without=("same_crowd",))
+        p.rules.get("no_same_genre")["between"] = 1
         await self.online()
         await p.wish(song(1, "rock", bpm=100))
         await p.tick()

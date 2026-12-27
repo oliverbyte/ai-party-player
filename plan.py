@@ -36,6 +36,7 @@ class Situation:
     auto: tuple[str, dict | str] | None = None  # genre the Auto-DJ would choose next, and why
     autodj: bool = True
     played: list[str] = field(default_factory=list)  # genres of the evening, latest last
+    cramped: bool = False  # there was no other genre for "auto" than one that played just before
     dancers: Counter = field(default_factory=Counter)  # guests who surely dance, by genre
     heard: Counter = field(default_factory=Counter)  # songs played tonight by guest
     artists: set[str] = field(default_factory=set)  # who played in the running block
@@ -404,7 +405,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         asked = bool(forced)
         last = out[-1] if out else s.current
         native = bool(last) and s.native(last)
-        fitting = [g for g in others if rules.suits_crowd(genre, g, native)]
+        recent = rules.recent([*played, genre] if genre else played)
+        fitting = [g for g in others if g not in recent and rules.suits_crowd(genre, g, native)]
         if not s.autodj:  # nobody can bridge the gap, and music is better than silence
             fitting = fitting or others
         waiting, others = len(others) - len(fitting), fitting
@@ -430,7 +432,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         elif s.autodj:
             if s.auto and not auto:
                 break  # planned already, choosing another one now would replace it
-            if not auto or (apart and auto[0] == genre):
+            if not auto or (apart and auto[0] == genre) or auto[0] in recent and not s.cramped:
                 needs.append(Need(None, after=genre, native=native))
                 break
             if not any(t["genre"] == auto[0] for t in ideas + wishes):

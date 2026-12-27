@@ -191,6 +191,7 @@ class Party:
         self.stock_at = 0.0
         self.error: dict | str = ""
         self.notice: tuple[dict | str, float] = "", 0.0  # what the host has to know although the music plays on, and until when
+        self.cramped = False  # the Auto-DJ had to choose a genre again too soon
         self.scarce: set[tuple[str, int]] = set()  # genre and decade of which nothing more was found, so a block may go beyond
         self.listed: dict[tuple, list[dict]] = {}  # songs of public playlists by genre, decade and language
         self.empty_eras: set[tuple[str, str]] = set()  # genre and decade without a single song
@@ -1121,6 +1122,7 @@ class Party:
                 chosen=genre is not None and genre == self.chosen,
                 auto=self.auto if self.auto and rules.allowed(self.auto[0]) else None,
                 autodj=self.settings["autodj"],
+                cramped=self.cramped,
                 played=[t["genre"] for t in self.history],
                 dancers=self.dancers(),
                 heard=Counter(t["guest"] for t in self.history if t.get("guest")),
@@ -1671,7 +1673,7 @@ class Party:
 
     async def _choose_genre(self, after: str | None, native: bool = False) -> bool:
         """Without wishes the same rules narrow down the genres, the model picks from the rest."""
-        liked, played = self.liked(), [t["genre"] for t in self.history]
+        liked, played = self.liked(), [t["genre"] for t in self.history + self.plan()[0]]
         dancers = self.dancers()
         options, late = self.rules.auto_genres(after, played, {*liked, *dancers}, native, self._born())
         # Genres that hardly have songs in the language the host chose.
@@ -1720,7 +1722,7 @@ class Party:
                 self.focus[genre] = tuple(focus)
                 focus = [T(name) for name in (DECADES[focus[0]], LANGUAGES[focus[1]][0]) if name != DECADES[""]]
                 reason = reason and T("Auto-DJ: {reason}", reason=reason)
-                self._bridge(genre, sentences(reason, focus and T("Focus on {focus}", focus=join(focus))), leads(genre))
+                self._bridge(genre, sentences(reason, focus and T("Focus on {focus}", focus=join(focus))), leads(genre), played)
                 return True
         options, later = choose(options, tests[at + 1 :])
         rule = later or rule
@@ -1730,16 +1732,17 @@ class Party:
             if late:
                 rule = "late"
             self.focus[best] = self._pick_decade(best), ""
-            self._bridge(best, T("Decided by the rule “{rule}”", rule=title(rule)) if rule else "", leads(best))
+            self._bridge(best, T("Decided by the rule “{rule}”", rule=title(rule)) if rule else "", leads(best), played)
         return best is not None
 
-    def _bridge(self, genre: str, reason: dict | str, targets: list[str]):
+    def _bridge(self, genre: str, reason: dict | str, targets: list[str], played: list[str]):
         """Plan the genre as the next one, as a transition if guests wait for one that does not fit yet."""
         if targets:
             reason = sentences(T("Leads over to {genre}, which guests wish for", genre=T(GENRE_NAMES[targets[0]])), reason)
             if genre == "pop" and targets[0] in HOMELY and self.brain.country in GERMAN_SPEAKING:
                 self.focus[genre] = self.focus.get(genre, ("", ""))[0], "de"
         self.auto = genre, reason
+        self.cramped = genre in self.rules.recent(played)
         journal.write("genre planned", genre=genre, why=reason, focus=[f for f in self.focus.get(genre, ()) if f], leads_to=targets or None)
 
     async def _find(self, need: Need) -> list[dict]:
@@ -2147,7 +2150,7 @@ class Party:
         for t, era in zip(upcoming, eras, strict=True):
             t["era"] = era
         planned = {t["uri"] for t in plan}
-        waiting = []
+        waiting, resting = [], self.rules.recent([t["genre"] for t in self.history])
         for t in sorted(self.wishes, key=rank):
             if t["uri"] not in planned:
                 opens = self.rules.opens(t["genre"])
@@ -2158,6 +2161,7 @@ class Party:
                     else "{genre} waits for a suitable phase, right now it is “{phase}”" if self.rules.off_phase(t["genre"])
                     else "{genre} does not suit those who are dancing now. The Auto-DJ leads over to it first"
                     if current and not self.rules.suits_crowd(current, t["genre"], self._native(self.current))
+                    else "{genre} was on a short time ago, other genres come first" if t["genre"] in resting
                     else "Comes in the next block of {genre}, another genre is on before that",
                     genre=T(GENRE_NAMES[t["genre"]]), rule=title("late"), time=opens, phase=T(PHASES[self.rules.phase][0]),
                 )  # fmt: skip

@@ -300,7 +300,7 @@ FAR_RIGHT = [
 KINDS = {
     "block_max": ("limit", "At most this many songs per genre", "Then the genre changes automatically.", {"n": number("Songs", 4, 1, 20)}, False),
     "block_min": ("limit", "At least this many songs per genre", "If there are not enough wishes, the Auto-DJ fills up the block to this number, even if other genres are waiting.", {"n": number("Songs", 4, 1, 20)}, False),
-    "no_same_genre": ("limit", "Never two blocks of the same genre in a row", "A block is always followed by another genre. Exception: if there is not a single other song, music is better than silence.", {}, False),
+    "no_same_genre": ("limit", "Break between blocks of the same genre", "Before a genre comes back, at least this many other genres play, even if the decade is another one. Wishes wait that long. Exceptions: genres you choose yourself as the DJ, the phase “Couples dancing”, which alternates on purpose, and if there is nothing else to play, because music is better than silence.", {"between": number("Other genres in between", 2, 1, 5)}, False),
     "one_artist": ("limit", "No artist twice in the same block", "Not even as a guest on another song. Further wishes for this artist come in the next block of the genre. Only songs you place yourself as the DJ are exempt.", {}, False),
     "one_decade": ("limit", "One decade per block", "All songs of a block come from the same decade: the one you set at the DJ desk, else that of the top wish or one the Auto-DJ chooses. They may be a few years older or newer. If there are too few such songs, the Auto-DJ also takes other decades instead of playing a short block. Only the last song may be from another decade, as a bridge to the next block. Wishes from other decades play as this last song or wait for the next block of the genre. Songs you place yourself as the DJ are exempt.", {"years": number("Years a song may be older or newer", 5, 0, 10)}, False),
     "no_repeat": ("limit", "No title twice", "A wish is refused if the title has already played within this time, also in another version or by other artists. The Auto-DJ never repeats a title on the same evening.", {"hours": number("Hours", 12, 1, 12)}, False),
@@ -561,6 +561,16 @@ class Rules:
         """When a genre that has to wait may play next."""
         return self.get("late")["from"] if self._kept(genre) else None
 
+    def gap(self) -> int:
+        """How many other genres have to play before one comes back."""
+        rule = self.get("no_same_genre")
+        return 0 if rule is None else 1 if self.phase == "couples" else rule["between"]
+
+    def recent(self, played: list[str], n: int | None = None) -> set[str]:
+        """Genres of the last blocks, which should not come back yet."""
+        n = self.gap() if n is None else n
+        return set([g for g, _ in groupby(played)][-n:]) if n else set()
+
     def auto_genres(self, current: str | None, played: list[str] = (), liked=(), native: bool = False, born=()) -> tuple[list[str], bool]:
         """Genres the Auto-DJ may choose from, and whether it is time for a late night block.
 
@@ -570,6 +580,10 @@ class Rules:
         if self.phase in ("", "party"):  # any other phase names its genres on purpose
             free = [g for g in free if g not in NICHE or g in liked and g not in CALM] or free
         free = [g for g in free if self.suits_guests(g, born, liked)] or free
+        for n in range(self.gap(), 0, -1):  # with very few genres a shorter break has to do
+            if some := [g for g in free if g not in self.recent([*played, *([current] if current else [])], n)]:
+                free = some
+                break
         free = [g for g in free if g != current] or free
         free = [g for g in free if self.suits_crowd(current, g, native)] or free
         late = self.late_genres()

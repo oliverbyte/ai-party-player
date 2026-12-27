@@ -16,7 +16,9 @@
   {
     "kind": "no_same_genre",
     "on": true,
-    "params": {}
+    "params": {
+      "between": 2
+    }
   },
   {
     "kind": "one_artist",
