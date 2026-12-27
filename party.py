@@ -641,7 +641,17 @@ class Party:
 
     def _earliest(self, genre: str = "") -> int:
         """The Auto-DJ plays no older songs right now, 0 if any will do. What the host chose on purpose goes first."""
-        if self.settings["decade"] or genre and not self.rules.suits_phase(genre):
+        if self.settings["decade"]:
+            return 0
+        return max(self._genre_since(genre), self._phase_since(genre))
+
+    def _genre_since(self, genre: str) -> int:
+        """The first year of the genre by the rules of the host."""
+        return max((r["since"] for r in self.rules.all("genre_since") if genre in r["genres"]), default=0)
+
+    def _phase_since(self, genre: str) -> int:
+        """The first year of songs that suit the phase."""
+        if genre and not self.rules.suits_phase(genre):
             return 0
         if self.rules.phase == "couples":
             rule, born = self.rules.get("couples_own"), sorted(self._born())
@@ -2056,7 +2066,8 @@ class Party:
         era = decade and T(DECADES[decade])
         shown = T("Released in {year}, {decade}", year=year, decade=era) if year and era else T("Probably {decade}", decade=era) if era else T("Year of release unknown")
         add("Decade", shown, source(decade == (focused := wanted or focus[0]) or bool(focused) and self._near(t, int(focused)), wanted, focus[0], DECADES),
-            (first := self._earliest(genre)) and T("In this phase the Auto-DJ plays songs from {year} on", year=first))
+            (first := self._earliest(genre)) and (T("The Auto-DJ plays {genre} from {year} on", genre=T(GENRE_NAMES[genre]), year=first) if first == self._genre_since(genre)
+                else T("In this phase the Auto-DJ plays songs from {year} on", year=first)))
         code, wanted = brain.languages.get(uri, ""), self.settings["language"]
         shown = T(LANGUAGE_NAMES[code]) if code in LANGUAGE_NAMES else T("Language “{code}”", code=code) if code else T("Language unknown")
         add("Language", shown, source(brain.speaks(t, wanted or focus[1]), wanted, focus[1], {k: n for k, (n, _) in LANGUAGES.items()}))

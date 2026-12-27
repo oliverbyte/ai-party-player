@@ -797,6 +797,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_oldies_for_couples(self):
         p = self.party
+        p.rules = rules(without=("genre_since",))
         await p.configure({"phase": "couples"})
         p.guests = {}
         self.assertEqual(p._earliest("schlager"), 1990)
@@ -809,6 +810,23 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(min(p._eras()), "1990")
         p.guests = {"a": {"name": "x", "year": 2012}}
         self.assertEqual(p._earliest("discofox"), 2010)
+        await p.configure({"decade": "1970"})
+        self.assertEqual(p._earliest("schlager"), 0)
+
+    async def test_schlager_only_from_2000_on(self):
+        p = self.party
+        p.guests = {}
+        p.rules = rules()
+        old, new = (song(i, "schlager", votes=0) for i in (1, 2))
+        with mock.patch.object(FakeBrain, "years", {"apple:1": 1999, "apple:2": 2001}), mock.patch.object(FakeBrain, "ranks", {"apple:1": 10**6}):
+            for phase in ("party", "couples", ""):
+                await p.configure({"phase": phase})
+                self.assertGreaterEqual(p._earliest("schlager"), 2000)
+                self.assertEqual([p._suits(t, "schlager") for t in (old, new)], [False, True], phase)
+                self.assertGreaterEqual(p._pick_decade("schlager"), "2000")
+            self.assertTrue(p._suits(old | {"votes": ["lea"]}, "schlager"))  # guests may wish for it
+            self.assertTrue(p._suits(old | {"genre": "pop"}, "pop"))
+            self.assertIn("Schlager spielt der Auto-DJ erst ab 2000", json.dumps(lang.speak("de", p.facts(new, "", None)), ensure_ascii=False))
         await p.configure({"decade": "1970"})
         self.assertEqual(p._earliest("schlager"), 0)
 

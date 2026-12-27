@@ -115,6 +115,16 @@
     }
   },
   {
+    "kind": "genre_since",
+    "on": true,
+    "params": {
+      "since": 2000,
+      "genres": [
+        "schlager"
+      ]
+    }
+  },
+  {
     "kind": "soft_start",
     "on": true,
     "params": {
