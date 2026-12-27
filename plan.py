@@ -12,6 +12,7 @@ from lang import N, T, join, sentences
 from music import artist_names
 from rules import DECADES, GENRE_NAMES, QUIET_PHASES, Rules, choose, harsh, related, title
 
+ENOUGH = 10  # so many suggestions that do not go together with the block, then look only for songs that can follow it
 HORIZON = 40  # songs planned at most
 LAST = float("inf")
 FAMOUS = 0.8  # from here on the reason mentions it
@@ -51,7 +52,7 @@ class Need:
     after: str | None = None
     songs: int = 0
     floor: float | None = None  # tempo
-    since: int | None = None  # no song of an earlier decade, and the tempo only matters in this one
+    since: int | None = None  # no song of an earlier decade
     native: bool = False  # the song before is sung in the language of the country
 
 
@@ -80,8 +81,8 @@ def tempo(track: dict) -> dict:
 
 def fits(track: dict, floor: float | None, since: int | None = None, decade: int | None = None) -> bool:
     """Whether the song keeps the tempo rising and is not older. What is unknown is given a chance."""
-    if since and decade and decade != since:
-        return decade > since
+    if since and decade and decade < since:
+        return False
     return not floor or not track.get("bpm") or track["bpm"] >= floor
 
 
@@ -158,18 +159,6 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         for t in fixed:
             seen |= artist_names(t)
 
-        def apart(tracks: list[dict], n: int) -> list[dict]:
-            """The first n songs, no artist twice if the rules say so."""
-            out = []
-            for t in tracks:
-                if len(out) >= n:
-                    break
-                names = artist_names(t)
-                if rules.get("one_artist") is None or not names & seen:
-                    seen.update(names)
-                    out.append(t)
-            return out
-
         start = floor
         since = era = s.decade(s.current) if rules.modern and done and s.current else None
         if fixed and rules.modern and not moved:
@@ -181,28 +170,54 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         def follows(t: dict) -> bool:
             return fits(t, floor, since, s.decade(t))
 
+        def steady(tracks: list[dict]) -> bool:
+            """Whether no song is older or slower than the one before when these play in the order of the rules."""
+            bpm, era = floor, since
+            for t in arranged(tracks if moved else fixed + tracks):
+                if not fits(t, bpm, era, s.decade(t)):
+                    return False
+                bpm = (t.get("bpm") or bpm) if rules.rising else None
+                era = (s.decade(t) or era) if rules.modern else None
+            return True
+
+        def take(taken: list[dict], tracks: list[dict], n: int) -> list[dict]:
+            """The first n songs that go together with those taken already, no artist twice if the rules say so."""
+            out, names = [], seen.union(*map(artist_names, taken))
+            for t in tracks:
+                if len(out) >= n:
+                    break
+                if t in out or rules.get("one_artist") is not None and artist_names(t) & names or not steady([*taken, *out, t]):
+                    continue
+                names |= artist_names(t)
+                out.append(t)
+            return out
+
         mine = [t for t in wishes if t["genre"] == genre and t not in fixed and t["uri"] not in reserved]
-        chosen = apart([t for t in mine if follows(t)], room)
+        chosen = take([], mine, room)
         rivals = any(t["genre"] != genre for t in wishes)
         # Without an upper limit there still has to be an end to filling up.
         full = min(rules.most, max(rules.least, 4))
         target = (rules.least if rivals and not asked else full) - done - len(fixed)
-        fillers = []
+        fillers, stock = [], []
         if s.autodj or asked:
             stock = [t for t in ideas if t["genre"] == genre and follows(t)]
             stock = [t for t in stock if t not in fixed and t["uri"] not in reserved]
             known = "song_known" in song_rules
             stock.sort(key=lambda t: (-score(t), -s.fame(t) if known else 0))
-            fillers = apart(stock, target - len(chosen))
+            # The best song may be too fast or too modern for all others, then another one to begin with fills the block better.
+            for first in [[], *([t] for t in stock[1:])]:
+                some = take(chosen, first + stock, target - len(chosen))
+                fillers = max(fillers, some, key=len)
+                if len(chosen) + len(fillers) >= target:
+                    break
         missing = target - len(chosen) - len(fillers)
-        slow = apart([t for t in mine if not follows(t) and (s.decade(t) or LAST) >= (since or 0)], missing)
-        if rules.modern:
-            block = arranged(fixed + chosen + fillers + slow) if not moved else fixed + arranged(chosen + fillers + slow)
-        else:
-            block = fixed + arranged(chosen + fillers) + arranged(slow)
+        block = fixed + arranged(chosen + fillers) if moved else arranged(fixed + chosen + fillers)
         if (s.autodj or asked) and missing > 0 and genre != "other":
+            if block and len(stock) - len(fillers) >= ENOUGH:
+                floor = max((t["bpm"] for t in block if t.get("bpm")), default=floor) if rules.rising else None
+                since = max((s.decade(t) or 0 for t in block), default=0) or since if rules.modern else None
             needs.append(Need(genre, songs=missing, floor=floor, since=since))
-        scarce = len(mine) > len(chosen) + len(slow)
+        scarce = len(mine) > len(chosen)
         last, total = start, done + len(block)
         for i, t in enumerate(block):
             why, place = [opening] if i == 0 and opening else [], []

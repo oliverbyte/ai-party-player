@@ -593,7 +593,7 @@ class Brain:
         """Songs for a block. "mix" says how many should come from which decade, "since" excludes earlier ones, "choices" are the songs to choose from."""
         played = "\n".join(f"{t['artists']} - {t['name']}" for t in recent)
         kind = "pleasant, well-known" if genre in CALM or self.rules.phase in QUIET_PHASES else "popular, danceable"
-        tempo = f" Each must be faster than {min_bpm:.0f} BPM." if min_bpm and not since else ""
+        tempo = f" Each must have at least {min_bpm:.0f} BPM." if min_bpm else ""
         if since and not decade:
             tempo += f" Only songs first released in {since} or later, not a single older one."
         if not self.rules.suits_phase(genre):

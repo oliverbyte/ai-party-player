@@ -110,7 +110,8 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
    playlists at Deezer contain a song, not its place in the radio charts. The first dance, quiet phases and children's
    parties have playlists of their own. They are counted once a month, in the background.
    During the party itself the Auto-DJ only suggests songs that are in at least one of the party playlists.
-3. **Order in the block:** from older to more modern, and within a decade from slow to fast.
+3. **Order in the block:** no song is older or slower than the one before. A wish that does not fit in waits for the
+   next block of its genre.
 4. **After 4 songs** the genre changes. The same genre never plays in two blocks in a row, unless
    nothing else is available. Then music is better than silence.
 5. **The same title never plays twice**, not even as another version or by another artist.

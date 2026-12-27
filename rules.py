@@ -319,7 +319,7 @@ KINDS = {
     "song_fair": ("song", "Those whose turn has not come yet", "Wishes of guests who had fewer songs played today.", {}, False),
     "song_known": ("song", "Party hits first", "The Auto-DJ prefers songs that are really popular at parties to mere radio hits. What counts is how many public party playlists at Deezer contain a song, and to a small extent its popularity at Deezer overall. The dance of honour, calm phases and the kids’ disco have playlists of their own. For wishes the rule only counts if there are more than fit into the block.", {}, False),
     "song_oldest": ("song", "Waiting the longest", "The older wish first.", {}, False),
-    "order_modern": ("order", "From older to more modern", "The songs of a block play by decade: after a newer song no older one follows. An older wish waits for the next block of the genre. If the rule is at the top, the tempo only rises within a decade, otherwise it only counts in a tie.", {}, False),
+    "order_modern": ("order", "From older to more modern", "The songs of a block play by decade: after a newer song no older one follows. An older wish waits for the next block of the genre. If the rule is at the top and “Tempo rises” comes right after it, both apply: no song is older or slower than the one before. Further down it only counts in a tie.", {}, False),
     "order_tempo": ("order", "Tempo rises", "From the slowest to the fastest song. A new wish that is slower than the running song waits for the next block of the genre. The tempo comes from Deezer, otherwise the app measures it from the preview.", {}, False),
     "order_votes": ("order", "Most votes first", "The most popular song plays first in the block.", {}, False),
     "order_oldest": ("order", "First wished, first played", "Suggestions of the Auto-DJ come after that.", {}, False),
@@ -472,7 +472,7 @@ class Rules:
 
     @property
     def rising(self) -> bool:
-        """Whether the tempo rises, with order_modern above it only within a decade."""
+        """Whether the tempo rises, also together with order_modern above it."""
         return self.order("order")[self.modern :][:1] == ["order_tempo"]
 
     @property

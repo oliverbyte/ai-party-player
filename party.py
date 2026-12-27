@@ -1391,10 +1391,11 @@ class Party:
                 log.info("%s, found: %d in %.0f s", need, len(found), time.monotonic() - began)
                 if not found and any(self.focus.pop(need.genre, ())):
                     return  # next time a mix of all decades
-                if not found and self.auto and need.genre == self.auto[0]:
+                some = any(t["genre"] == need.genre for t in self.ideas + self.wishes)  # a short block is better than none
+                if not found and not some and self.auto and need.genre == self.auto[0]:
                     self.auto = None  # try another genre
                     self.barren.add(need.genre)
-                if not found and need.genre == self.forced:
+                if not found and not some and need.genre == self.forced:
                     self.forced = self.chosen = None
                     decade, language = self.settings["decade"], self.settings["language"]
                     wanted = [GENRE_NAMES[need.genre], decade and DECADES[decade], language and LANGUAGES[language][0]]

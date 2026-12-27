@@ -74,12 +74,27 @@ class PlanTest(unittest.TestCase):
         def songs(*eras, votes=1, first=1):
             return [song(first + i, "pop", bpm, votes=votes, era=era) for i, (era, bpm) in enumerate(eras)]
 
-        out, _ = plan(wishes=songs((2010, 90), (1980, 130), (1980, 110), (1990, 100)), decade=decade)
+        out, _ = plan(wishes=songs((2010, 140), (1980, 120), (1980, 110), (1990, 130)), decade=decade)
         self.assertEqual(ids(out)[:4], [3, 2, 4, 1])
         self.assertIn("von den 80ern zu den 90ern", out[2]["why"][-1])
-        # An older wish waits for the next block, a slower one of a later decade does not.
+        # A song that is slower than an older one waits for the next block, others fill the gap.
+        mark_oh, cascada, italo = songs((1990, 140), (2000, 127), (2000, 150))
+        out, _ = plan(wishes=[mark_oh], ideas=songs((2000, 127), (2000, 150), votes=0, first=2), decade=decade)
+        self.assertEqual(ids(out), [1, 3])
+        out, _ = plan(genre="pop", count=1, bpm=140, current=mark_oh, wishes=[cascada, italo], decade=decade, autodj=False)
+        self.assertEqual([(t["name"], t["pos"]) for t in out], [("Song 3", 2), ("Song 2", 1)])
+        # A favourite that nothing can follow does not make the block short.
+        ideas = [song(1, "pop", 170, 0, era=2020, fame=1), *songs((1990, 100), (1990, 180), (2000, 120), (2010, 180), votes=0, first=2)]
+        out, _ = plan(forced="pop", ideas=ideas, decade=decade, fame=lambda t: t.get("fame", 0))
+        self.assertEqual(len(out), 3)
+        self.assertEqual([t["bpm"] for t in out], sorted(t["bpm"] for t in out))
+        # With enough others at hand only songs that can follow the block are looked for.
+        some = songs(*[(1970, 120 - i) for i in range(12)], votes=0, first=20)
+        _, needs = plan(wishes=[song(1, "pop", 110, era=2000)], ideas=[{**t, "bpm": 150 - i} for i, t in enumerate(some)], decade=decade)
+        self.assertEqual((needs[0].floor, needs[0].since), (110, 2000))
+        # An older wish waits for the next block as well.
         now = song(9, "pop", 120, era=1990)
-        out, needs = plan(genre="pop", count=1, bpm=120, current=now, wishes=songs((1980, 130), (2000, 90)), decade=decade)
+        out, needs = plan(genre="pop", count=1, bpm=120, current=now, wishes=songs((1980, 130), (2000, 125)), decade=decade)
         self.assertEqual(ids(out), [2])
         self.assertEqual((needs[0].since, needs[0].songs), (1990, 2))
         # The host outranks the rule, and songs added to a block planned ahead still go in the right place.
