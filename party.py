@@ -191,6 +191,7 @@ class Party:
         self.stock_at = 0.0
         self.error: dict | str = ""
         self.notice: tuple[dict | str, float] = "", 0.0  # what the host has to know although the music plays on, and until when
+        self.given_up: set[str] = set()  # genres that only had songs of the decade before
         self.cramped = False  # the Auto-DJ had to choose a genre again too soon
         self.scarce: set[tuple[str, int]] = set()  # genre and decade of which nothing more was found, so a block may go beyond
         self.listed: dict[tuple, list[dict]] = {}  # songs of public playlists by genre, decade and language
@@ -373,6 +374,7 @@ class Party:
         self.ideas, self.auto = [], None
         self.focus.clear()
         self.empty_eras.clear()
+        self.given_up.clear()
         self.scarce.clear()
         self.listed.clear()
         self.resting.clear()
@@ -783,27 +785,43 @@ class Party:
             return ""
         if sum(g == genre for g, _ in self.empty_eras) >= 2:
             return ""  # better any song of the genre than searching on and on
-        first, last = GENRE_ERAS.get(genre, (0, 9999))
-        first = max(first, self._earliest(genre) // 10 * 10)
-        eras = {d: share for d, share in self._eras().items() if share} or dict.fromkeys([d for d in DECADES if d], 1.0)
-        eras = {d: share for d, share in eras.items() if first <= int(d) <= last and (genre, d) not in self.empty_eras}
+        eras = self._open_decades(genre)
+        if self.rules.get("no_same_decade") is not None and (before := str(self._decade_before(genre))) in eras and len(eras) > 1:
+            del eras[before]
         if steps := self._next_decades(list(eras), genre):
             eras = {d: eras[d] for d in steps}
         heard = self._heard()
         whole, total = sum(eras.values()), sum(heard[d] for d in eras) + 4
         return max(eras, key=lambda d: eras[d] / whole * total - heard[d], default="")
 
-    def _next_decades(self, decades: list[str], genre: str | None = None) -> list[str]:
-        """The one or two decades after that of the last block, or the oldest ones to start over, [] if the rules do not care."""
-        if self.rules.get("genre_newer") is None or self.settings["decade"]:
-            return []
+    def _open_decades(self, genre: str) -> dict[str, float]:
+        """Decades a block of the genre may be from right now, with the share each should have."""
+        first, last = GENRE_ERAS.get(genre, (0, 9999))
+        first = max(first, self._earliest(genre) // 10 * 10)
+        eras = {d: share for d, share in self._eras().items() if share} or dict.fromkeys([d for d in DECADES if d], 1.0)
+        return {d: share for d, share in eras.items() if first <= int(d) <= last and (genre, d) not in self.empty_eras}
+
+    def _decade_before(self, genre: str | None = None) -> int | None:
+        """The main decade of the block before the next one of the genre, or of the last one planned."""
         before = self._home(self.history[-self.count]) if self.current and 0 < self.count <= len(self.history) else None
         for t in self.plan()[0] if genre is None or genre != self.forced else []:  # what the host chose comes next
             if t["pos"] == 1:
                 if t["genre"] == genre:
                     break
                 before = self._home(t) or before
-        if not before:
+        return before
+
+    def _repeats(self, genre: str, before: int | None) -> bool:
+        """Whether a block of the genre could only be of the same decade as the one before."""
+        if not before or self.rules.get("no_same_decade") is None or self.settings["decade"]:
+            return False
+        return set(self._open_decades(genre)) == {str(before)}
+
+    def _next_decades(self, decades: list[str], genre: str | None = None) -> list[str]:
+        """The one or two decades after that of the last block, or the oldest ones to start over, [] if the rules do not care."""
+        if self.rules.get("genre_newer") is None or self.settings["decade"]:
+            return []
+        if not (before := self._decade_before(genre)):
             return []
         decades = sorted(decades)
         return ([d for d in decades if int(d) > before] or [d for d in decades if int(d) != before] or decades)[:2]
@@ -1253,6 +1271,7 @@ class Party:
         if self.current and self.current["genre"] != track["genre"]:
             self.focus.pop(self.current["genre"], None)  # that block is over
             self.empty_eras.clear()
+            self.given_up.clear()
         opening, after = track.get("opening"), track.get("after")
         if same and not opening:
             opening, after = self.current.get("opening"), self.current.get("after")
@@ -1643,7 +1662,14 @@ class Party:
                 rest = [t for t in self.ideas + self.wishes if t["genre"] == need.genre]
                 bound = self.rules.get("one_decade") is not None and (need.decade or sum(self.brain.decade_of(t) == decade or bool(decade) and self._near(t, int(decade)) for t in rest) >= ENOUGH_OF_ERA)
                 if not found and not bound and any(focus := self.focus.pop(need.genre, ("", ""))):
+                    if focus[1] and focus[0] and not self.settings["language"]:
+                        self.focus[need.genre] = focus[0], ""  # rather the decade than the language
+                        return
                     self.empty_eras.add((need.genre, focus[0]))
+                    ahead = self.auto and need.genre == self.auto[0] and self.rest_of_block()  # there is time for a second thought
+                    if ahead and len(self.given_up) < 3 and need.genre not in self.given_up and self._repeats(need.genre, self._decade_before(need.genre)):
+                        self.given_up.add(need.genre)
+                        self.auto = None  # another genre is better than the same decade again
                     return  # next time another decade, or a mix of all
                 if not found and bound and not self.settings["decade"] and (era := need.decade or int(decade or 0)):
                     self.scarce.add((need.genre, era))
@@ -1691,6 +1717,8 @@ class Party:
         wrong = {"de": {"latin"}, "": set()}.get(language, {"schlager", "ballermann", "folk", "ndw"})
         options = [g for g in options if g not in wrong] or options
         options = [g for g in options if g not in self.barren] or options
+        last = self._decade_before()
+        options = [g for g in options if g not in self.given_up and not self._repeats(g, last)] or options
         options = [g for g in options if g not in self.skipped] or options
         self.barren.clear()
         # Wishes that do not suit those who dance now: lead over to them.

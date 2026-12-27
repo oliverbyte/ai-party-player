@@ -21,6 +21,11 @@
     }
   },
   {
+    "kind": "no_same_decade",
+    "on": true,
+    "params": {}
+  },
+  {
     "kind": "one_artist",
     "on": true,
     "params": {}

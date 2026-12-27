@@ -151,6 +151,10 @@ class PlanTest(unittest.TestCase):
         self.assertEqual({e for e, _ in eras(ideas=ideas, forced="pop", decades={"pop": 1980}, wanted=1990)[0]}, {1990})
         # One song short: a later one ends the block, two short: more of the decade are looked for.
         self.assertEqual(eras(ideas=songs(1980, 1980, 1980, 2010, 1990, votes=0), forced="pop")[0], [(1980, 1), (1980, 2), (1980, 3), (1990, 4)])
+        got, needs, _ = eras(ideas=songs(1970, 1970, 1970, 1990, votes=0), forced="pop")  # no leap over a decade
+        self.assertEqual((got, needs[0].songs), ([(1970, 1), (1970, 2), (1970, 3)], 1))
+        got, *_ = eras(ideas=songs(1970, 1980, 1980, 1980, 2010, 2010, votes=0), forced="pop", decades={"pop": 1970}, scarce={("pop", 1970)})
+        self.assertEqual([e for e, _ in got], [1970, 1980, 1980, 1980])
         got, needs, _ = eras(ideas=songs(1980, 1980, 1990, 1990, votes=0), forced="pop", decades={"pop": 1980})
         self.assertEqual((got, needs[0].songs), ([(1980, 1), (1980, 2)], 2))
         # The running block goes on in its decade, and is over after the bridge.
@@ -1824,6 +1828,25 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(p.wishes[0]["votes"]), p.wishes[0]["downs"]), (2, ["tom"]))
         with self.assertRaises(UserError):
             p.vote("apple:1", "stranger", -1)
+
+    async def test_never_the_same_decade_twice(self):
+        p = self.party
+        p.rules = rules()
+        await self.online()
+        await p._start(song(1, "rock", decade="1980") | {"pos": 1})
+        self.assertTrue(p._repeats("ndw", 1980))  # it only has songs of the 80s
+        with mock.patch.object(p.rules, "auto_genres", lambda *_: (["ndw", "latin"], False)):
+            await p._choose_genre("rock")
+        self.assertEqual(p.auto[0], "latin")
+        # Nothing but the decade before is left of the genre: another genre.
+        p.auto, p.focus["disco"], p.ideas = ("disco", ""), ("1970", "de"), [song(2, "rock", votes=0, decade="1980")]
+        with mock.patch.object(p, "_find", mock.AsyncMock(return_value=[])):
+            await p._think(Need("disco", songs=4))
+            self.assertEqual((p.auto[0], p.focus["disco"]), ("disco", ("1970", "")))  # first without the language
+            await p._think(Need("disco", songs=4))
+        self.assertEqual((p.auto, p.given_up), (None, {"disco"}))
+        p.rules = rules(without=("no_same_decade",))
+        self.assertFalse(p._repeats("ndw", 1980))
 
     async def test_auto_dj_moves_on_in_time(self):
         p = self.party

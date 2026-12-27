@@ -137,7 +137,7 @@ jq -c 'select(.event == "song") | [.at, .song.artists, .song.name, .why]' logs/2
 6. **No artist twice in one block**, not even as a guest on another song. Further wishes wait for the next block.
 7. **One decade per block**: the one set by the host, else that of the top wish or one the Auto-DJ chooses. Songs may be
    up to 5 years older or newer (adjustable). If there are too few, other decades fill the block rather than leaving it
-   short. Only the last song may be from another decade, as a bridge to the next block. Wishes from other decades take
+   short. Only the last song may be from another decade, as a bridge to the next block, for the Auto-DJ only from the one right before or after. Wishes from other decades take
    that place or wait.
 
 The host page lists the rest of the running block and all later blocks. Drag songs within their block to change
@@ -199,7 +199,8 @@ By default 40 % are from the youth of the guests, the rest are newer and older h
 Drum & Bass about half of the suggestions are modern remakes of hits the guests know from their youth.
 
 "More modern from block to block" moves on in time where possible: after a block of the 80s comes one of the 90s or
-2000s. After the latest decade it goes back to older hits and starts over.
+2000s. After the latest decade it goes back to older hits and starts over. "Never the same decade twice in a row" makes sure that two
+blocks in a row differ, even if a genre has no later songs.
 
 While guests arrive and the dance floor warms up, the Auto-DJ plays no disco and only songs from 1990 on. Older hits are kept for the peak of the party.
 Guests may still wish for them, wishes for genres such as disco then wait for that phase.

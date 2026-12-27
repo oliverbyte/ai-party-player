@@ -118,6 +118,8 @@ def genre_tests(
         eras = [d for t in wishes if t["genre"] == g and (d := decade(t))]
         if not eras:
             return 0 if any(t["genre"] == g for t in wishes) or GENRE_ERAS.get(g, (0, 9999))[1] > before else 1
+        if set(eras) == {before} and rules.get("no_same_decade") is not None:
+            return 2
         return 0 if max(eras) > before else 0.5 if before in eras else 1 + min(eras) / 10_000
 
     tests = {
@@ -180,15 +182,17 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             return (s.decade(s.current) if s.goal and s.current else None) or s.era, True
         if s.wanted:
             return s.wanted, False
+        again = rules.get("no_same_decade") is not None  # not the decade of the block before
         eras = [d for t in fixed or mine if (d := s.decade(t))]
         if eras:
             later = [d for d in eras if epoch and d > epoch and not fixed and rules.get("genre_newer") is not None]
-            return (later or eras)[0], True
-        if genre in s.decades:
-            return s.decades[genre], False
+            other = [d for d in eras if again and d != epoch and not fixed]
+            return (later or other or eras)[0], True
         eras = Counter(d for t in stock if (d := s.decade(t)))
+        if genre in s.decades and not (again and s.decades[genre] == epoch and any(d != epoch and n >= target for d, n in eras.items())):
+            return s.decades[genre], False
         newer = rules.get("genre_newer") is not None and epoch or 0
-        decade = max(eras, key=lambda d: (d > newer, eras[d]), default=None)
+        decade = max(eras, key=lambda d: (not again or d != epoch, d > newer, eras[d]), default=None)
         return decade, bool(decade) and sum(within(t, decade) for t in stock) >= target
 
     def fill(genre: str, done: int, floor: float | None, opening: dict | str, asked: bool = False, order=None) -> int:
@@ -267,6 +271,11 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         if home and (genre, home) in s.scarce and not by_host:
             if done + sum(s.decade(t) is None or within(t, home) for t in fixed + mine + stock) < min(rules.least, most):
                 home, firm = None, False  # a block of two decades is better than one of a single song
+                for years in (10, 20):  # but rather of decades close to each other
+                    close = [t for t in stock if abs((s.decade(t) or mark) - mark) <= years]
+                    if done + len(fixed + mine + close) >= min(rules.least, most):
+                        stock = close
+                        break
         away: list[dict] = []  # of other decades, only good for the last song
         if home:
             if not moved:
@@ -329,7 +338,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                 last_one = away[0]  # nothing else of this genre, so the wish plays alone
             elif strangers and home and len(chosen) + len(fillers) == target - 1 and (block or done):
                 following = s.decades.get(s.forced or (s.auto or [""])[0]) or s.wanted or home
-                if last_one := bridge(sorted(strangers, key=lambda t: abs((s.decade(t) or home) - following))):
+                nearby = [t for t in strangers if abs((s.decade(t) or home) - home) <= 10]  # 90s after 70s would be a leap, not a bridge
+                if last_one := bridge(sorted(nearby, key=lambda t: abs((s.decade(t) or home) - following))):
                     fillers.append(last_one)
         missing = target - len(chosen) - len(fillers) - (last_one is not None and last_one not in fillers)
         if search and missing > 0 and genre != "other":
