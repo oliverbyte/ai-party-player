@@ -19,7 +19,7 @@ from lang import N, T, join, original, sentences, spellings, tell, word
 from music import MARKET, ROOT, Music, UserError, artist_names, song_key, title_key
 from plan import Need, Situation, by_tempo, fits, genre_tests, make_plan, rank, score, votes
 from rules import (
-    CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DATED, DECADES, EARLY_PHASES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, Rules, choose, clock_now, close, minutes,
+    CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DATED, DECADES, EARLY_PHASES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, SOFT_PHASES, Rules, choose, clock_now, close, minutes,
     title,
 )  # fmt: skip
 
@@ -446,6 +446,8 @@ class Party:
             return True
         if self._unwanted_cover(track, genre or track.get("genre", "")):
             return False
+        if era is None and self._sounds_hard(track, genre):
+            return False
         if era is None and not self._party_song(track, genre or track.get("genre", "")):
             return False
         sad = self.rules.too_sad(self.brain.moods.get(track["uri"], ""), genre or track.get("genre", ""))
@@ -463,6 +465,15 @@ class Party:
         if era is None and (self.brain.year_of(track) or 9999) < self._earliest(genre):
             return False
         return not decade or self.brain.decade_of(track) == decade
+
+    def _sounds_hard(self, track: dict, genre: str) -> bool:
+        """Whether Apple lists a song as rock although it is filed under pop, which is too hard for the calm start.
+
+        The same goes for Schlager right before the dancing."""
+        if self.rules.get("soft_start") is None or self.rules.phase not in SOFT_PHASES or genre and not self.rules.suits_phase(genre):
+            return False
+        words = ("rock", "metal", "punk", "schlager") if self.rules.phase == "vibes" else ("rock", "metal", "punk")
+        return any(w in (track.get("apple_genre") or "").casefold() for w in words)
 
     def _earliest(self, genre: str = "") -> int:
         """The Auto-DJ plays no older songs right now, 0 if any will do. What the host chose on purpose goes first."""
@@ -987,6 +998,7 @@ class Party:
         fits_now = [t for t in fresh if rules.allowed(t["genre"])]
         in_phase = [t for t in fits_now if not rules.phase or rules.suits_phase(t["genre"])]
         later = [t for t in fresh if not rules.blocked(t["genre"]) and not rules.opens(t["genre"])]
+        later = [t for t in later if not rules.too_hard(t["genre"])] or ([] if self.history else later)  # rather repeat a song
         in_decade = [t for t in in_phase if self._suits(t)]
         native = bool(now) and self._native(now)
         levels = (in_decade, in_phase, fits_now, later)

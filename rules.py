@@ -253,6 +253,7 @@ GENRE_ERAS = {
     "hiphop": (1990, 2020), "rnb": (1990, 2020), "metal": (1970, 2020), "punk": (1970, 2020), "indie": (1980, 2020),
 }  # fmt: skip
 REMAKES = {"house", "edm", "techno", "eurodance", "dnb"}  # where old hits come back as new dance tracks
+SOFT_PHASES = {"arrival", "dinner", "vibes"}  # nobody dances yet
 EARLY_PHASES = {"arrival", "vibes", "warmup"}  # too early for old hits
 SAD_PHASES = {"honour", "slow", "outro"}  # touching songs are welcome here
 OCCASIONS = [
@@ -300,6 +301,7 @@ KINDS = {
     "era_mix": ("limit", "Mix music from all times", "Even those born in the 80s do not only want music from their own youth. The Auto-DJ keeps count of the decades the last songs came from and then looks for those that came too short. Apart from the guests’ own time, the rest is spread over newer and older hits. While guests arrive and warm up there is more new music. If you set a decade, that counts.", {"own": number("Percent from the youth of the guests", 40, 0, 100)}, False),
     "guest_taste": ("limit", "Suits the age of the guests", "The Auto-DJ plays songs that at least a third of the guests know from childhood, youth or later, and timeless hits that are still heard a lot today. Songs from the youth of the guests come first, unless “Mix music from all times” is on. When new guests join, this adapts at once. It only chooses waltz, swing and folk music if there are enough older guests or if somebody likes the genre. The language model also checks every song: does it suit these ages in the phase you set? Wishes of guests are always allowed, and a decade chosen at the DJ desk comes first.", {}, False),
     "warmup_modern": ("limit", "Newer songs at the beginning", "In the phases “Guests arriving”, “Good Vibes” and “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
+    "soft_start": ("limit", "No hard music before the dancing starts", "In the phases “Guests arriving”, “Dinner” and “Good Vibes” these genres do not play, nor does the Auto-DJ choose songs Apple Music lists as rock, metal or punk, in “Good Vibes” no Schlager either. Wishes for these genres wait for a later phase. Only a genre you choose yourself as the DJ is exempt.", {"genres": {"type": "genres", "label": "Genres", "default": ["rock", "metal", "punk", "indie", "hiphop", "techno", "edm", "dnb", "eurodance", "ballermann"]}}, False),
     "couples_own": ("limit", "No oldies for couples", "In the phase “Couples dancing” the Auto-DJ only plays songs from a time when at least half of the guests had already reached this age. It adapts when new guests join. As long as no year of birth is known, songs from 1990 on count. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"age": number("Age of the guests when the song came out", 10, 0, 40)}, False),
     "save_hits": ("limit", "Save the biggest hits for the dance floor", "In the phase “Good Vibes” the Auto-DJ leaves out the songs found in most public party playlists, so that they are still fresh when everybody is dancing. It also leaves out songs that are more at home in party playlists than in summer playlists, such as R&B and dancehall for peak time. Wishes of guests are always allowed.", {"n": number("About this many of the biggest party hits", 150, 1, 1000)}, False),
     "no_sad": ("limit", "No sad songs", "The Auto-DJ avoids sad and melancholic songs, even if they are big hits. Blocks of ballads and the phases dance of honour, slow dancing and winding down are exempt. The language model judges the mood by the lyrics. Wishes of guests are always allowed.", {}, False),
@@ -519,7 +521,12 @@ class Rules:
 
     def suits_phase(self, genre: str) -> bool:
         """Whether the mood of the genre fits the phase the host set."""
-        return genre in (PHASES[self.phase][2] or GENRE_NAMES)
+        return genre in (PHASES[self.phase][2] or GENRE_NAMES) and not self.too_hard(genre)
+
+    def too_hard(self, genre: str) -> bool:
+        """Whether the genre is too hard as long as the guests arrive, eat or get in the mood."""
+        rule = self.get("soft_start")
+        return bool(rule) and self.phase in SOFT_PHASES and genre in rule["genres"]
 
     def suits_guests(self, genre: str, born: list[int], liked=()) -> bool:
         """Whether the genre suits the age of the guests, or at least somebody likes it."""
@@ -533,7 +540,7 @@ class Rules:
 
     def off_phase(self, genre: str) -> bool:
         """Whether a wish of this genre has to wait for another phase of the party."""
-        return not self.suits_phase(genre) and self.get("phase_waits") is not None
+        return self.too_hard(genre) or not self.suits_phase(genre) and self.get("phase_waits") is not None
 
     def opens(self, genre: str) -> str | None:
         """When a genre that has to wait may play next."""

@@ -112,6 +112,7 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
    During the party itself the Auto-DJ only suggests songs that are in at least one of the party playlists.
    Before that, in the phase "Good Vibes", it plays summery feel-good pop and saves the 150 biggest party hits for the dance floor,
    as well as songs more at home in party playlists than in summer playlists.
+   While guests arrive, eat or get in the mood, nothing hard plays: no rock, metal, punk or techno, wishes for them wait.
    In the phase "Couples dancing" it plays no oldies, only songs from the youth of the guests or later.
 3. **Order in the block:** no song is older or slower than the one before. A wish that does not fit in waits for the
    next block of its genre.

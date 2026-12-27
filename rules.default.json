@@ -105,6 +105,24 @@
     }
   },
   {
+    "kind": "soft_start",
+    "on": true,
+    "params": {
+      "genres": [
+        "rock",
+        "metal",
+        "punk",
+        "indie",
+        "hiphop",
+        "techno",
+        "edm",
+        "dnb",
+        "eurodance",
+        "ballermann"
+      ]
+    }
+  },
+  {
     "kind": "couples_own",
     "on": true,
     "params": {

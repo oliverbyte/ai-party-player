@@ -16,7 +16,7 @@ import lang
 from lang import T
 from music import ROOT, UserError
 import tempo
-from rules import CALM, COUNTRIES, DECADES, GENRE_NAMES, GENRES, KINDS, LANGUAGES, PHASES, QUIET_PHASES, REMAKES, Rules, check_rule
+from rules import CALM, COUNTRIES, DECADES, GENRE_NAMES, GENRES, KINDS, LANGUAGES, PHASES, QUIET_PHASES, REMAKES, SOFT_PHASES, Rules, check_rule
 
 log = logging.getLogger("dj")
 
@@ -598,6 +598,8 @@ class Brain:
             tempo += f" Only songs first released in {since} or later, not a single older one."
         if not self.rules.suits_phase(genre):
             tempo += f" The host has explicitly asked for {genre} now although it is unusual in this phase, so choose the best-known songs of exactly this genre."
+        if self.rules.phase in SOFT_PHASES and self.rules.suits_phase(genre) and self.rules.get("soft_start") is not None:
+            tempo += " Nothing hard or loud, no rock, metal or punk."
         if late:
             kind = "harder, wilder and quirkier than usual but singable or danceable"
             tempo += (

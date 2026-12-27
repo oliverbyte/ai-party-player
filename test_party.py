@@ -681,6 +681,23 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             p.rules.phase = "warmup"
             self.assertTrue(p._suits(old, "pop"))
 
+    async def test_nothing_hard_before_the_dancing(self):
+        p = self.party
+        p.rules = rules(without=("phase_waits",))
+        hard, filed_as_pop, soft = song(1, "metal"), song(2, "pop", votes=0, apple_genre="Rock"), song(3, "pop", votes=0, apple_genre="Pop")
+        for phase in ("arrival", "dinner", "vibes"):
+            await p.configure({"phase": phase})
+            self.assertFalse({"rock", "metal", "indie"} & set(p.rules.auto_genres(None)[0]), phase)
+            self.assertTrue(p.rules.off_phase("metal"))
+            self.assertEqual([p._suits(t) for t in (filed_as_pop, soft)], [False, True])
+            p.wishes, p.ideas, p.spare = [hard], [], []
+            p.history = [song(9, "pop", at=1)]
+            self.assertNotIn(1, ids(p.plan()[0]))  # not even to fill a gap
+            p.history = []
+        await p.configure({"phase": "party"})
+        self.assertTrue(p._suits(filed_as_pop) and not p.rules.off_phase("metal"))
+        self.assertIn(1, ids(p.plan()[0]))
+
     async def test_no_oldies_for_couples(self):
         p = self.party
         await p.configure({"phase": "couples"})
