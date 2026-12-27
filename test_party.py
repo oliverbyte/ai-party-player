@@ -649,6 +649,10 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p = self.party
         await p.configure({"phase": "warmup"})
         self.assertFalse({"disco", "ndw", "swing"} & set(p.rules.auto_genres(None)[0]))
+        await p.configure({"phase": "arrival"})
+        self.assertNotIn("disco", p.rules.auto_genres(None)[0])
+        self.assertEqual((p._earliest(), p._earliest("disco")), (1990, 0))
+        await p.configure({"phase": "warmup"})
         old, new, unknown = (song(i, "pop", votes=0) for i in (1, 2, 3))
         with mock.patch.object(FakeBrain, "years", {"apple:1": 1983, "apple:2": 1997}):
             self.assertEqual([p._suits(t, "pop") for t in (old, new, unknown)], [False, True, True])

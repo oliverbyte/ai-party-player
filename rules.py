@@ -225,7 +225,7 @@ COUPLES_ABROAD = (
 # The host sets the phase live. key: name, what it means for the model, its genres (none = all)
 PHASES = {
     "": ("Automatic", "", []),
-    "arrival": ("Guests arriving", "Guests arrive and chat. Modern, relaxed feel-good songs in the background.", ["easy", "pop", "soul", "rnb", "latin", "disco", "house", "indie"]),
+    "arrival": ("Guests arriving", "Guests arrive and chat. Modern, relaxed feel-good songs in the background, no oldies and no disco.", ["easy", "pop", "soul", "rnb", "latin", "house", "indie"]),
     "ceremony": ("Ceremony", "A wedding ceremony or another solemn moment. Touching, festive, quiet pieces.", ["classic", "ballad", "easy", "film"]),
     "reception": ("Drinks reception", "Drinks and congratulations, standing and chatting. Light, stylish, good-humoured.", ["easy", "dinner", "soul", "swing", "latin", "pop"]),
     "coffee": ("Coffee & cake", "Coffee and cake in the afternoon. Light, friendly music that allows conversation.", ["easy", "dinner", "swing", "soul", "pop"]),
@@ -257,6 +257,7 @@ GENRE_ERAS = {
     "hiphop": (1990, 2020), "rnb": (1990, 2020), "metal": (1970, 2020), "punk": (1970, 2020), "indie": (1980, 2020),
 }  # fmt: skip
 REMAKES = {"house", "edm", "techno", "eurodance", "dnb"}  # where old hits come back as new dance tracks
+EARLY_PHASES = {"arrival", "warmup"}  # too early for old hits
 SAD_PHASES = {"ceremony", "honour", "slow", "outro"}  # touching songs are welcome here
 OCCASIONS = [
     "Wedding", "Wedding eve party", "Stag or hen party", "Engagement", "Wedding anniversary", "Birthday", "Children’s birthday",
@@ -302,7 +303,7 @@ KINDS = {
     "vote_out": ("limit", "Songs voted down are dropped", "If a suggestion of the Auto-DJ has this many more votes against it than for it, it is replaced and not suggested again today. Votes against wishes of guests only move them back. Songs you place yourself as the DJ stay.", {"n": number("Votes against", 2, 1, 50)}, False),
     "era_mix": ("limit", "Mix music from all times", "Even those born in the 80s do not only want music from their own youth. The Auto-DJ keeps count of the decades the last songs came from and then looks for those that came too short. Apart from the guests’ own time, the rest is spread over newer and older hits. While guests arrive and warm up there is more new music. If you set a decade, that counts.", {"own": number("Percent from the youth of the guests", 40, 0, 100)}, False),
     "guest_taste": ("limit", "Suits the age of the guests", "The Auto-DJ plays songs that at least a third of the guests know from childhood, youth or later, and timeless hits that are still heard a lot today. Songs from the youth of the guests come first, unless “Mix music from all times” is on. When new guests join, this adapts at once. It only chooses waltz, swing and folk music if there are enough older guests or if somebody likes the genre. The language model also checks every song: does it suit these ages in the phase you set? Wishes of guests are always allowed, and a decade chosen at the DJ desk comes first.", {}, False),
-    "warmup_modern": ("limit", "Warm-up with newer songs", "In the phase “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
+    "warmup_modern": ("limit", "Newer songs at the beginning", "In the phases “Guests arriving” and “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
     "no_sad": ("limit", "No sad songs", "The Auto-DJ avoids sad and melancholic songs, even if they are big hits. Blocks of ballads and the phases ceremony, dance of honour, slow dancing and winding down are exempt. The language model judges the mood by the lyrics. Wishes of guests are always allowed.", {}, False),
     "block_words": ("limit", "Blocked artists and words", "Songs by these artists or with these words in the title are blocked for guests and Auto-DJ.", {"words": {"type": "words", "label": "Separated by commas", "default": []}}, True),
     "party_only": ("limit", "Only real party songs at the party", "In the party phases, also with “Automatic”, the Auto-DJ only suggests songs that are in public party playlists at Deezer. This does not apply to arrival, dinner, dance of honour and other calm phases, nor to the kids’ disco, wishes of guests and special genres such as country or waltz, which hardly appear in party playlists.", {"n": number("In at least this many playlists", 1, 1, 50)}, False),

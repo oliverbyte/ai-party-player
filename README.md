@@ -166,7 +166,7 @@ still wish for them.
 By default 40 % are from the youth of the guests, the rest are newer and older hits. In house, EDM, techno, Eurodance and
 Drum & Bass about half of the suggestions are modern remakes of hits the guests know from their youth.
 
-While the dance floor warms up, the Auto-DJ plays no disco and only songs from 1990 on. Older hits are kept for the peak of the party.
+While guests arrive and the dance floor warms up, the Auto-DJ plays no disco and only songs from 1990 on. Older hits are kept for the peak of the party.
 Guests may still wish for them, wishes for genres such as disco then wait for that phase.
 
 The Auto-DJ prefers the original artist to covers and avoids live versions, and radio edits replace longer versions where they exist, also for

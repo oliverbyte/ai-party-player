@@ -19,7 +19,7 @@ from lang import N, T, join, original, sentences, spellings, tell, word
 from music import MARKET, ROOT, Music, UserError, artist_names, song_key, title_key
 from plan import Need, Situation, by_tempo, fits, genre_tests, make_plan, rank, score, votes
 from rules import (
-    CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DECADES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, Rules, choose, clock_now, close, minutes,
+    CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DECADES, EARLY_PHASES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, Rules, choose, clock_now, close, minutes,
     title,
 )  # fmt: skip
 
@@ -464,7 +464,7 @@ class Party:
         """The Auto-DJ plays no older songs right now, 0 if any will do. What the host chose on purpose goes first."""
         rule = self.rules.get("warmup_modern")
         chosen = self.settings["decade"] or genre and not self.rules.suits_phase(genre)
-        return rule["since"] if rule and self.rules.phase == "warmup" and not chosen else 0
+        return rule["since"] if rule and self.rules.phase in EARLY_PHASES and not chosen else 0
 
     def _party_only(self, genre: str) -> int:
         """In how many public party playlists a song has to be right now, 0 if that does not matter."""
@@ -523,7 +523,7 @@ class Party:
         rule = self.rules.get("era_mix")
         if rule is None or self.settings["decade"]:
             return {}
-        fresh = 2 if self.rules.phase in ("arrival", "warmup") else 1
+        fresh = 2 if self.rules.phase in EARLY_PHASES else 1
         weights = {"1960": 1, "1970": 2, "1980": 3, "1990": 3, "2000": 3, "2010": 3 * fresh, "2020": 3 * fresh}
         weights = {d: w for d, w in weights.items() if int(d) + 9 >= self._earliest()}
         born = self._born()
