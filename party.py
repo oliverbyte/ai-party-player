@@ -30,6 +30,7 @@ SETTINGS_FILE = ROOT / ".settings.json"
 EVENING = 12 * 3600  # songs older than this may play again
 TICK = 1.0
 IDEAS_PAUSE = 15.0  # before asking again after nothing was found
+ENOUGH_OF_ERA = 3  # with fewer songs of a decade the Auto-DJ tries another one before the block begins
 NOTICE = 120.0  # how long the host sees that no songs were found
 IDEAS_TRIES = 2
 MOST_FAILURES = 3  # songs in a row that the player could not play, then it tries more slowly
@@ -167,6 +168,7 @@ class Party:
         self.stock_at = 0.0
         self.error: dict | str = ""
         self.notice: tuple[dict | str, float] = "", 0.0  # what the host has to know although the music plays on, and until when
+        self.empty_eras: set[tuple[str, str]] = set()  # genre and decade without a single song
         self.eased: str | None = None  # chosen genre of which the party playlists have too few songs
         self.saved: asyncio.Future | None = None
         self.thinking: asyncio.Task | None = None
@@ -342,6 +344,7 @@ class Party:
         self.spare = [*self.ideas, *self.spare][: STOCK * 3]  # keeps the music going meanwhile
         self.ideas, self.auto = [], None
         self.focus.clear()
+        self.empty_eras.clear()
         self.resting.clear()
 
     # --- guests
@@ -442,11 +445,12 @@ class Party:
                 return T("Explicit titles are only possible from {time}", time=rule["from"])
         return None
 
-    def _suits(self, track: dict, genre: str = "", era: tuple[str, str] | None = None) -> bool:
+    def _suits(self, track: dict, genre: str = "", era: tuple[str, str] | None = None, bridge: bool = False) -> bool:
         """Whether the Auto-DJ may pick the song, for a block of the genre if one is given.
 
         Wishes of the guests may be of any decade or language and also covers. With "era" a guest asks for
-        this decade and language, then the taste of the others does not matter."""
+        this decade and language, then the taste of the others does not matter. With "bridge" the song may be of
+        another decade if the rules let it end a block, the plan takes care of that."""
         if votes(track) and era is None:
             return True
         if self._unwanted_cover(track, genre or track.get("genre", "")):
@@ -469,6 +473,8 @@ class Party:
             return False
         if era is None and (self.brain.year_of(track) or 9999) < self._earliest(genre):
             return False
+        if bridge and self.rules.get("one_decade") is not None:
+            return True
         return not decade or self.brain.decade_of(track) == decade
 
     def _sounds_hard(self, track: dict, genre: str) -> bool:
@@ -597,6 +603,18 @@ class Party:
         for _ in range(n):
             mix[max(eras, key=lambda d: eras[d] / whole * total - heard[d] - mix[d])] += 1
         return dict(mix)
+
+    def _pick_decade(self, genre: str) -> str:
+        """A decade for the next block of the genre: one that came too short so far, "" if any will do."""
+        if self.rules.get("one_decade") is None or self.settings["decade"]:
+            return ""
+        first, last = GENRE_ERAS.get(genre, (0, 9999))
+        first = max(first, self._earliest(genre) // 10 * 10)
+        eras = {d: share for d, share in self._eras().items() if share} or dict.fromkeys([d for d in DECADES if d], 1.0)
+        eras = {d: share for d, share in eras.items() if first <= int(d) <= last and (genre, d) not in self.empty_eras}
+        heard = self._heard()
+        whole, total = sum(eras.values()), sum(heard[d] for d in eras) + 4
+        return max(eras, key=lambda d: eras[d] / whole * total - heard[d], default="")
 
     def _lean(self, year: int | None) -> float:
         """More than 1 for songs of a decade that came too short, less for one that was on too often."""
@@ -965,7 +983,7 @@ class Party:
                 wishes=[t for t in wishes if allowed(t["genre"]) and not self._left_out(t)],
                 ideas=[
                     t for t in distinct(self.ideas, taken)
-                    if allowed(t["genre"]) and not self._left_out(t) and self._suits(t, t["genre"]) and not self.forbidden(t)
+                    if allowed(t["genre"]) and not self._left_out(t) and self._suits(t, t["genre"], bridge=True) and not self.forbidden(t)
                 ],
                 over=bool(genre)
                 and not allowed(genre)
@@ -981,6 +999,9 @@ class Party:
                 current=now or (self.history[-1] if self.history else None),
                 native=self._native,
                 decade=self._decade,
+                era=self._decade(self.history[-self.count]) if now and 0 < self.count <= len(self.history) else None,
+                wanted=int(self.settings["decade"]) if self.settings["decade"] else None,
+                decades={g: int(d) for g, (d, _) in self.focus.items() if d},
                 order=self.order,
                 later=self.later,
                 fame=self._appeal,
@@ -1087,6 +1108,7 @@ class Party:
         self.order = [uri for uri in self.order if uri != track["uri"]]
         if self.current and self.current["genre"] != track["genre"]:
             self.focus.pop(self.current["genre"], None)  # that block is over
+            self.empty_eras.clear()
         opening, after = track.get("opening"), track.get("after")
         if same and not opening:
             opening, after = self.current.get("opening"), self.current.get("after")
@@ -1152,7 +1174,7 @@ class Party:
         if self.thinking and not self.thinking.done():
             return True
         now = time.monotonic()
-        return any(self.resting.get((n.genre, n.floor, n.since), 0) < now for n in self.plan()[1])
+        return any(self.resting.get((n.genre, n.floor, n.since, n.decade), 0) < now for n in self.plan()[1])
 
     async def play_now(self, track: dict):
         self._need_player()
@@ -1403,7 +1425,7 @@ class Party:
         if idle and (self.settings["autodj"] and online or self.chosen or self.goal):
             _, needs = self.plan()
             for need in needs:
-                if self.resting.get((need.genre, need.floor, need.since), 0) < now:
+                if self.resting.get((need.genre, need.floor, need.since, need.decade), 0) < now:
                     self.thinking = asyncio.create_task(self._think(need))
                     break
 
@@ -1463,8 +1485,12 @@ class Party:
                 began = time.monotonic()
                 found = await self._find(need)
                 log.info("%s, found: %d in %.0f s", need, len(found), time.monotonic() - began)
-                if not found and any(self.focus.pop(need.genre, ())):
-                    return  # next time a mix of all decades
+                decade = self._era(need.genre)[0]
+                rest = [t for t in self.ideas + self.wishes if t["genre"] == need.genre]
+                bound = self.rules.get("one_decade") is not None and (need.decade or sum(self.brain.decade_of(t) == decade for t in rest) >= ENOUGH_OF_ERA)
+                if not found and not bound and any(focus := self.focus.pop(need.genre, ("", ""))):
+                    self.empty_eras.add((need.genre, focus[0]))
+                    return  # next time another decade, or a mix of all
                 if not found and need.genre == self.chosen != self.eased and self._party_only(need.genre):
                     self.eased = need.genre  # the host insists on it, so songs from no party playlist are fine as well
                     return
@@ -1483,7 +1509,7 @@ class Party:
         except Exception:
             log.exception("Auto-DJ")
         if not found:
-            self.resting[need.genre, need.floor, need.since] = time.monotonic() + IDEAS_PAUSE
+            self.resting[need.genre, need.floor, need.since, need.decade] = time.monotonic() + IDEAS_PAUSE
 
     def liked(self) -> dict[str, int]:
         """Votes of the guests by genre, over the whole evening."""
@@ -1538,6 +1564,7 @@ class Party:
                     focus[0] = ""  # too old for this phase
                 if focus[0] and self._lean(int(focus[0])) < 1:
                     focus[0] = ""  # was on often enough, a mix is better
+                focus[0] = focus[0] or self._pick_decade(genre)
                 self.focus[genre] = tuple(focus)
                 focus = [T(name) for name in (DECADES[focus[0]], LANGUAGES[focus[1]][0]) if name != DECADES[""]]
                 reason = reason and T("Auto-DJ: {reason}", reason=reason)
@@ -1550,7 +1577,7 @@ class Party:
         if best:
             if late:
                 rule = "late"
-            self.focus.pop(best, None)
+            self.focus[best] = self._pick_decade(best), ""
             self._bridge(best, T("Decided by the rule “{rule}”", rule=title(rule)) if rule else "", leads(best))
         return best is not None
 
@@ -1584,8 +1611,11 @@ class Party:
                 self.ideas += songs  # at once, so that they can still play in this block
 
         def lacking() -> int:
-            return want - sum(fits(t, floor, need.since, self._decade(t)) for t in found)
+            return want - sum(fits(t, floor, need.since, self._decade(t)) and era[0] in ("", self.brain.decade_of(t)) for t in found)
 
+        if self.rules.get("one_decade") is not None and not self.settings["decade"]:
+            decade, language = self.focus.get(genre, ("", ""))
+            self.focus[genre] = str(need.decade or decade or self._pick_decade(genre)), language
         era = self._era(genre)
         if era[0] and int(era[0]) < (need.since or 0):
             return []  # the block is already past this decade
@@ -1619,6 +1649,11 @@ class Party:
                 songs = await self.music.charts(self.brain.country) if songs is None else songs
                 add(await self._pick(songs, hint, need, used, lacking(), stars))
         return found
+
+    def _decade_name(self, track: dict) -> dict | str:
+        """The decade of a song for the pages, "" if it is not certain."""
+        decade = self.brain.decade_of(track, sure=True)
+        return T(DECADES[decade]) if decade else ""
 
     def _decade(self, track: dict) -> int | None:
         """The decade of the first release as a number."""
@@ -1889,7 +1924,7 @@ class Party:
         def show(t: dict) -> dict:
             return {k: t.get(k) for k in SHOWN} | {
                 "why": [*(t.get("why") or []), *(t.get("place") or [])],
-                "decade": T(DECADES[d]) if (d := self.brain.decade_of(t, sure=True)) else "",
+                "decade": self._decade_name(t),
                 "votes": votes(t), "downs": len(t.get("downs") or []),
                 "down": guest in (t.get("downs") or []), "wished": bool(t.get("votes")),
                 "voted": guest in (t.get("votes") or []), "mine": bool(guest) and t.get("guest") == guest,
@@ -1910,6 +1945,18 @@ class Party:
             if facts:
                 upcoming[-1]["facts"] = self.facts(t, opening, after)
             start += self._length(t)
+        blocks: list[list[dict]] = [[]]  # the first one goes on with the running block
+        for t in plan:
+            if t["pos"] == 1:
+                blocks.append([])
+            blocks[-1].append(t)
+        running = self._decade_name(self.history[-self.count]) if self.current and 0 < self.count <= len(self.history) else ""
+        eras = []
+        for block in blocks:
+            common = Counter(d for t in block if (d := self.brain.decade_of(t, sure=True))).most_common(1)
+            eras += [block is blocks[0] and running or (T(DECADES[common[0][0]]) if common else "")] * len(block)
+        for t, era in zip(upcoming, eras, strict=True):
+            t["era"] = era
         planned = {t["uri"] for t in plan}
         waiting = []
         for t in sorted(self.wishes, key=rank):
@@ -1928,7 +1975,7 @@ class Party:
                 waiting.append(show(t) | {"why": [why], "opens": opens})
                 if facts:
                     waiting[-1]["facts"] = self.facts(t | {"why": [why], "place": [], "pos": None})
-        current = show(self.current) if self.current else None
+        current = show(self.current) | {"era": running or self._decade_name(self.current)} if self.current else None
         if current:  # in short for the guests: why this song, why this genre
             opening = self.current.get("opening") or ""
             current["reasons"] = [w for w in self.current.get("why") or [] if w != opening]

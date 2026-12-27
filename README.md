@@ -120,6 +120,8 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
    nothing else is available. Then music is better than silence.
 5. **The same title never plays twice**, not even as another version or by another artist.
 6. **No artist twice in one block**, not even as a guest on another song. Further wishes wait for the next block.
+7. **One decade per block**: the one set by the host, else that of the top wish or one the Auto-DJ chooses. Only the last
+   song may be from another decade, as a bridge to the next block. Wishes from other decades take that place or wait.
 
 The host page lists the rest of the running block and all later blocks. Drag songs within their block to change
 the order, which then outranks tempo and votes until that block is over.

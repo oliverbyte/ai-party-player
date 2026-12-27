@@ -86,7 +86,7 @@
 <div class="bar"><div><div id="now" style="flex:1;min-width:0"></div><button id="toggle">Pause</button><button id="skip" class="main">Next</button></div></div>
 
 <script type="module">
-import { $, GENRES, setGenres, api, getState, run, el, say, many, clock, bpm, song, reasons, blocks, span, update, outdated, poll } from '/web/common.js';
+import { $, GENRES, setGenres, api, getState, run, el, say, many, clock, bpm, song, reasons, blocks, heading, update, outdated, poll } from '/web/common.js';
 
 const act = (path, body, done) => run(async () => { const r = await api(path, body); if (done) $('msg').textContent = done(r); await refresh(); });
 let state = {};
@@ -170,7 +170,7 @@ function withJump(rows, tracks) {
     if (!li.classList.contains('block') || !rows[i + 1]) return;
     const uri = rows[i + 1].dataset.uri, first = tracks.find(t => t.uri === uri), genre = GENRES[first.genre];
     const press = (path, done) => e => { e.target.disabled = true; act(path, { uri }, done).finally(() => e.target.disabled = false); };
-    li.replaceChildren(el('div', { className: 'text' }, li.textContent, first.genre_facts ? whyGenre(first) : ''), el('span', {},
+    li.replaceChildren(el('div', { className: 'text' }, ...li.childNodes, first.genre_facts ? whyGenre(first) : ''), el('span', {},
       el('button', { textContent: say('Play now'), ariaLabel: say('Play {genre} now and skip the songs before it', { genre }), onclick: press('/api/host/jump', () => say('{genre} is playing now.', { genre })) }), ' ',
       el('button', { textContent: '✕', title: say('Skip genre'), ariaLabel: say('Skip {genre} completely', { genre }), onclick: press('/api/host/skip-block', () => say('{genre} is skipped and pauses for the next blocks. Wishes for it wait.', { genre })) })));
   });
@@ -189,7 +189,7 @@ async function refresh() {
   const block = first < 0 ? list : list.slice(0, first), then = list.slice(block.length);
   const alone = (t, i, all) => (i === 0 || t.pos === 1) && (i === all.length - 1 || all[i + 1].pos === 1);
   $('running').hidden = !s.current;
-  if (s.current) $('block-title').textContent = [say('Current block: {genre}', { genre: GENRES[s.current.genre] }), span([s.current, ...block])].filter(Boolean).join(' · ');
+  if (s.current) $('block-title').replaceChildren(say('Current block: {genre}', { genre: '' }), ...heading(GENRES[s.current.genre], s.current.era));
   update($('block-why'), s.current && [s.current.uri, s.current.genre_facts], () => s.current ? [whyGenre(s.current)] : []);
   $('block-note').textContent = block.length > 1 ? say('Drag the handle to change the order.') : block.length ? '' : s.searching ? say('The Auto-DJ is still looking for songs …') : say('The running song is the last one in this block.');
   $('extend').disabled = !s.online;

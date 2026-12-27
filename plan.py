@@ -43,6 +43,9 @@ class Situation:
     later: list[tuple[list[str], bool]] = field(default_factory=list)
     fame: Callable[[dict], float] = lambda t: 0.0  # how well known a song is, 0 to 1
     decade: Callable[[dict], int | None] = lambda t: None  # of the first release, for example 1990
+    era: int | None = None  # decade of the running block, that of its first song
+    wanted: int | None = None  # decade set by the host
+    decades: dict[str, int] = field(default_factory=dict)  # decade the Auto-DJ chose for the next block, by genre
 
 
 @dataclass
@@ -56,6 +59,7 @@ class Need:
     since: int | None = None  # no song of an earlier decade
     native: bool = False  # the song before is sung in the language of the country
     running: bool = field(default=False, compare=False, repr=False)  # for the running block
+    decade: int | None = field(default=None, compare=False)  # the block has this decade already, None if the Auto-DJ may choose it
 
 
 def votes(track: dict) -> int:
@@ -137,6 +141,23 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
     def arranged(tracks: list[dict]) -> list[dict]:
         return sorted(tracks, key=lambda t: tuple(orders[k](t) for k in order_rules))
 
+    def decade_of_block(fixed, by_host, mine, stock, genre: str, done: int, target: int) -> tuple[int | None, bool]:
+        """The decade all songs of the block have to be from, and whether the search for more songs is bound to it."""
+        if by_host:
+            return s.decade(fixed[-1]), True
+        if done and s.era:
+            return (s.decade(s.current) if s.goal and s.current else None) or s.era, True
+        if s.wanted:
+            return s.wanted, False
+        for t in fixed + mine:
+            if decade := s.decade(t):
+                return decade, True
+        if genre in s.decades:
+            return s.decades[genre], False
+        eras = Counter(d for t in stock if (d := s.decade(t)))
+        decade = max(eras, key=lambda d: eras[d], default=None)
+        return decade, eras[decade] >= target
+
     def fill(genre: str, done: int, floor: float | None, opening: dict | str, asked: bool = False, order=None) -> int:
         """Add the (rest of the) block, return how many songs it got.
 
@@ -197,7 +218,6 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             return out
 
         mine = [t for t in wishes if t["genre"] == genre and t not in fixed and t["uri"] not in reserved]
-        chosen = take([], mine, room)
         rivals = any(t["genre"] != genre for t in wishes)
         # Without an upper limit there still has to be an end to filling up.
         full = min(rules.most, max(rules.least, 4))
@@ -209,20 +229,69 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             stock = [t for t in stock if t not in fixed and t["uri"] not in reserved]
             known = "song_known" in song_rules
             stock.sort(key=lambda t: (-score(t), -s.fame(t) if known else 0))
+        home, firm = decade_of_block(fixed, by_host, mine, stock, genre, done, target) if rules.get("one_decade") is not None else (None, False)
+        away: list[dict] = []  # of other decades, only good for the last song
+        if home:
+            if not moved:
+                away = [t for t in fixed if s.decade(t) != home]
+                fixed = [t for t in fixed if t not in away]
+                target += len(away)
+                room += len(away)
+            away += [t for t in mine if s.decade(t) != home]
+        chosen = take([], [t for t in mine if t not in away], room)
+        strangers = [t for t in stock if home and s.decade(t) != home]
+        stock = [t for t in stock if t not in strangers]
+
+        def fill_up(target: int) -> list[dict]:
             # The best song may be too fast or too modern for all others, then another one to begin with fills the block better.
+            best: list[dict] = []
             for first in [[], *([t] for t in stock[1:])]:
                 some = take(chosen, first + stock, target - len(chosen))
-                fillers = max(fillers, some, key=len)
-                if len(chosen) + len(fillers) >= target:
+                best = max(best, some, key=len)
+                if len(chosen) + len(best) >= target:
                     break
-        missing = target - len(chosen) - len(fillers)
-        block = fixed + arranged(chosen + fillers) if moved else arranged(fixed + chosen + fillers)
+            return best
+
+        def whole() -> list[dict]:
+            return fixed + arranged(chosen + fillers) if moved else arranged(fixed + chosen + fillers)
+
+        def bridge(tracks: list[dict], strict: bool = True) -> dict | None:
+            """The first song that can end the block although it is of another decade."""
+            names = seen.union(*map(artist_names, block))
+            tempos = [t["bpm"] for t in block if t.get("bpm")]
+            fastest = max([*tempos, floor or 0]) if rules.rising else None
+            for t in tracks:
+                if rules.get("one_artist") is not None and artist_names(t) & names:
+                    continue
+                if not strict or fits(t, fastest, max(home, since or 0) if rules.modern else None, s.decade(t)):
+                    return t
+            return None
+
+        last_one = None
+        if away and len(chosen) < room:
+            fillers = fill_up(target - 1)
+            block = whole()
+            if block or done:
+                # With a decade set by the host older wishes would never get their turn otherwise.
+                last_one = bridge(away) or (bridge(away, strict=False) if s.wanted else None)
+        if not last_one:
+            fillers = fill_up(target)
+            block = whole()
+            if not block and not done and away:
+                last_one = away[0]  # nothing else of this genre, so the wish plays alone
+            elif strangers and home and len(chosen) + len(fillers) == target - 1 and (block or done):
+                following = s.decades.get(s.forced or (s.auto or [""])[0]) or s.wanted or home
+                if last_one := bridge(sorted(strangers, key=lambda t: abs((s.decade(t) or home) - following))):
+                    fillers.append(last_one)
+        missing = target - len(chosen) - len(fillers) - (last_one is not None and last_one not in fillers)
         if search and missing > 0 and genre != "other":
             if block and len(stock) - len(fillers) >= ENOUGH:
                 floor = max((t["bpm"] for t in block if t.get("bpm")), default=floor) if rules.rising else None
                 since = max((s.decade(t) or 0 for t in block), default=0) or since if rules.modern else None
-            needs.append(Need(genre, songs=missing, floor=floor, since=since, running=bool(done)))
-        scarce = len(mine) > len(chosen)
+            needs.append(Need(genre, songs=missing, floor=floor, since=since, running=bool(done), decade=home if firm else None))
+        if last_one:
+            block = [*block, last_one]
+        scarce = len(mine) > len(chosen) + (last_one in mine)
         last, total = start, done + len(block)
         for i, t in enumerate(block):
             why, place = [opening] if i == 0 and opening else [], []
@@ -261,6 +330,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
                 place.append(T("Tempo stays at {tempo}", tempo=tempo(t)))
             else:
                 place.append(join([tempo(t), T("a little slower because there is nothing faster")]))
+            if t is last_one and s.decade(t) and len(block) + done > 1:
+                place.append(T("Last song from the {decade}, as a bridge to the next block", decade=T(DECADES[str(s.decade(t))])))
             last = t.get("bpm") or last
             era = s.decade(t) or era
             out.append(t | {"pos": done + i + 1, "of": total, "why": why, "place": place, "opening": opening, "after": before if opening else None})
@@ -272,7 +343,10 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
 
     genre, done, forced, auto = s.genre, s.count, s.forced, s.auto
     now[0] = genre
-    if genre and done and not s.over and not forced and done < max(rules.most, s.goal):
+    # After the bridge, or once the host has set another decade, the block is over.
+    now_era = s.decade(s.current) if s.current else None
+    ended = rules.get("one_decade") is not None and s.era and now_era and not s.goal and not s.order and (now_era != s.era or s.wanted not in (None, s.era))
+    if genre and done and not s.over and not ended and not forced and done < max(rules.most, s.goal):
         done += fill(genre, done, s.bpm, "", s.chosen, s.order)
 
     while len(out) < HORIZON:

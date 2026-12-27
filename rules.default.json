@@ -24,6 +24,11 @@
     "params": {}
   },
   {
+    "kind": "one_decade",
+    "on": true,
+    "params": {}
+  },
+  {
     "kind": "no_repeat",
     "on": true,
     "params": {

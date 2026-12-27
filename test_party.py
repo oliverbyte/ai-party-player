@@ -71,41 +71,74 @@ class PlanTest(unittest.TestCase):
         def decade(t):
             return t.get("era")
 
+        free = rules(without=("one_decade",))
+
         def songs(*eras, votes=1, first=1):
             return [song(first + i, "pop", bpm, votes=votes, era=era) for i, (era, bpm) in enumerate(eras)]
 
-        out, _ = plan(wishes=songs((2010, 140), (1980, 120), (1980, 110), (1990, 130)), decade=decade)
+        out, _ = plan(free, wishes=songs((2010, 140), (1980, 120), (1980, 110), (1990, 130)), decade=decade)
         self.assertEqual(ids(out)[:4], [3, 2, 4, 1])
         self.assertIn("von den 80ern zu den 90ern", out[2]["why"][-1])
         # A song that is slower than an older one waits for the next block, others fill the gap.
         mark_oh, cascada, italo = songs((1990, 140), (2000, 127), (2000, 150))
-        out, _ = plan(wishes=[mark_oh], ideas=songs((2000, 127), (2000, 150), votes=0, first=2), decade=decade)
+        out, _ = plan(free, wishes=[mark_oh], ideas=songs((2000, 127), (2000, 150), votes=0, first=2), decade=decade)
         self.assertEqual(ids(out), [1, 3])
-        out, _ = plan(genre="pop", count=1, bpm=140, current=mark_oh, wishes=[cascada, italo], decade=decade, autodj=False)
+        out, _ = plan(free, genre="pop", count=1, bpm=140, current=mark_oh, wishes=[cascada, italo], decade=decade, autodj=False)
         self.assertEqual([(t["name"], t["pos"]) for t in out], [("Song 3", 2), ("Song 2", 1)])
         # A favourite that nothing can follow does not make the block short.
         ideas = [song(1, "pop", 170, 0, era=2020, fame=1), *songs((1990, 100), (1990, 180), (2000, 120), (2010, 180), votes=0, first=2)]
-        out, _ = plan(forced="pop", ideas=ideas, decade=decade, fame=lambda t: t.get("fame", 0))
+        out, _ = plan(free, forced="pop", ideas=ideas, decade=decade, fame=lambda t: t.get("fame", 0))
         self.assertEqual(len(out), 3)
         self.assertEqual([t["bpm"] for t in out], sorted(t["bpm"] for t in out))
         # With enough others at hand only songs that can follow the block are looked for.
         some = songs(*[(1970, 120 - i) for i in range(12)], votes=0, first=20)
-        _, needs = plan(wishes=[song(1, "pop", 110, era=2000)], ideas=[{**t, "bpm": 150 - i} for i, t in enumerate(some)], decade=decade)
+        _, needs = plan(free, wishes=[song(1, "pop", 110, era=2000)], ideas=[{**t, "bpm": 150 - i} for i, t in enumerate(some)], decade=decade)
         self.assertEqual((needs[0].floor, needs[0].since), (110, 2000))
         # An older wish waits for the next block as well.
         now = song(9, "pop", 120, era=1990)
-        out, needs = plan(genre="pop", count=1, bpm=120, current=now, wishes=songs((1980, 130), (2000, 125)), decade=decade)
+        out, needs = plan(free, genre="pop", count=1, bpm=120, current=now, wishes=songs((1980, 130), (2000, 125)), decade=decade)
         self.assertEqual(ids(out), [2])
         self.assertEqual((needs[0].since, needs[0].songs), (1990, 2))
         # The host outranks the rule, and songs added to a block planned ahead still go in the right place.
         some = songs((2010, 100), (1980, 100))
-        out, _ = plan(genre="pop", count=1, current=now, wishes=some, order=["apple:1", "apple:2"], decade=decade)
+        out, _ = plan(free, genre="pop", count=1, current=now, wishes=some, order=["apple:1", "apple:2"], decade=decade)
         self.assertEqual(ids(out), [1, 2])
         some += [song(3, "pop", 90, era=1970)]
-        out, _ = plan(wishes=some, later=[(["apple:2", "apple:1"], False)], decade=decade)
+        out, _ = plan(free, wishes=some, later=[(["apple:2", "apple:1"], False)], decade=decade)
         self.assertEqual(ids(out), [3, 2, 1])
-        out, _ = plan(rules(without=("order_modern",)), wishes=some, decade=decade)
+        out, _ = plan(rules(without=("order_modern", "one_decade")), wishes=some, decade=decade)
         self.assertEqual(ids(out)[0], 3)
+
+    def test_one_decade_per_block(self):
+        def songs(*eras, votes=1, first=1, genre="pop"):
+            return [song(first + i, genre, 100 + i, votes=votes, era=era) for i, era in enumerate(eras)]
+
+        def eras(**kw):
+            out, needs = plan(decade=lambda t: t.get("era"), **kw)
+            return [(t["era"], t["pos"]) for t in out], needs, out
+
+        # Only the last song may be of another decade, here a wish. The others wait for the next block.
+        got, _, out = eras(wishes=songs(1980, 1990, 2000) , ideas=songs(1980, 1980, 1980, 1990, votes=0, first=10), forced="pop")
+        self.assertEqual(got[:4], [(1980, 1), (1980, 2), (1980, 3), (1990, 4)])
+        self.assertIn("Brücke zum nächsten Block", out[3]["why"][-1])
+        # Enough songs of the decade: no bridge needed. The Auto-DJ's decade goes before the most frequent one.
+        ideas = songs(1980, 1980, 1980, 1980, 1980, 1990, 1990, 1990, 1990, votes=0)
+        self.assertEqual({e for e, _ in eras(ideas=ideas, forced="pop")[0]}, {1980})
+        self.assertEqual({e for e, _ in eras(ideas=ideas, forced="pop", decades={"pop": 1990})[0]}, {1990})
+        self.assertEqual({e for e, _ in eras(ideas=ideas, forced="pop", decades={"pop": 1980}, wanted=1990)[0]}, {1990})
+        # One song short: a later one ends the block, two short: more of the decade are looked for.
+        self.assertEqual(eras(ideas=songs(1980, 1980, 1980, 2010, 1990, votes=0), forced="pop")[0], [(1980, 1), (1980, 2), (1980, 3), (1990, 4)])
+        got, needs, _ = eras(ideas=songs(1980, 1980, 1990, 1990, votes=0), forced="pop", decades={"pop": 1980})
+        self.assertEqual((got, needs[0].songs), ([(1980, 1), (1980, 2)], 2))
+        # The running block goes on in its decade, and is over after the bridge.
+        now = song(90, "pop", 90, era=1980)
+        got, needs, _ = eras(genre="pop", count=1, current=now, era=1980, bpm=90, ideas=songs(1990, 1980, 1990, votes=0))
+        self.assertEqual((got[0], needs[0].decade), ((1980, 2), 1980))
+        got, *_ = eras(genre="pop", count=3, current=now | {"era": 1990}, era=1980, bpm=90, ideas=ideas, wishes=songs(1980, first=50, genre="latin"))
+        self.assertEqual(got[0][1], 1)
+        # With a decade of the host an older wish comes last, and it is not lost if there is nothing else.
+        self.assertEqual(eras(wishes=songs(1970, first=50), ideas=ideas[:5], wanted=1980)[0][:4], [(1980, 1), (1980, 2), (1980, 3), (1970, 4)])
+        self.assertEqual(eras(wishes=songs(1970), wanted=1980, autodj=False)[0], [(1970, 1)])
 
     def test_votes_choose_genre_and_songs(self):
         wishes = [song(1, "rock", votes=1), song(2, "latin", votes=3, at=5)]
@@ -1506,12 +1539,27 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UserError):
             p.vote("apple:1", "stranger", -1)
 
+    async def test_another_decade_if_one_has_too_few_songs(self):
+        p = self.party
+        p.rules = rules()
+        p.focus["pop"] = ("1960", "")
+        p.ideas = [song(1, "pop", votes=0, decade="1960")]
+        with mock.patch.object(p, "_find", mock.AsyncMock(return_value=[])):
+            await p._think(Need("pop", songs=3, decade=1960))  # the block is running already
+            self.assertEqual(p.focus["pop"][0], "1960")
+            await p._think(Need("pop", songs=3))
+        self.assertNotIn("pop", p.focus)
+        self.assertNotIn(p._pick_decade("pop"), ("", "1960"))
+        p.rules = rules(without=("one_decade",))
+        self.assertEqual(p._pick_decade("pop"), "")
+
     async def test_search_brings_other_artists(self):
         p = self.party
         await self.online()
         await p.wish(song(1, "disco", artists="ABBA"))
         await p.tick()
         self.assertEqual(p._on_stage(), {"abba"})
+        p.rules = rules(without=("one_decade",))
         songs = [song(2, "disco", votes=0, artists="ABBA"), *(song(i, "disco", votes=0, artists="Chic & Sister Sledge") for i in (3, 4)), song(5, "disco", votes=0)]
         with mock.patch.object(FakeMusic, "hits", lambda _: songs), mock.patch.object(FakeBrain, "genres", {t["uri"]: "disco" for t in songs}):
             await p._find(Need("disco", songs=3))
@@ -1597,7 +1645,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             p.guests.clear()  # nobody named genres
             await p._choose_genre("rock")
         self.assertLessEqual(set(ask.await_args.args[0]), {"pop", "ndw", "swing", "discofox"})
-        self.assertEqual((p.auto[0], p.focus["pop"]), ("pop", ("", "de")))
+        self.assertEqual((p.auto[0], p.focus["pop"][1]), ("pop", "de"))
         self.assertIn("Überleitung zum gewünschten Genre Schlager", lang.tell(p.auto[1]))
         p.auto = ("metal", "")
         await p._start(song(3, "latin", votes=0) | {"pos": 1})
@@ -1729,7 +1777,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         await self.party._choose_genre("rock")
         self.assertNotIn("rock", self.party.brain.options)
         self.assertNotIn("metal", self.party.brain.options)  # related
-        self.assertEqual(lang.tell(self.party.auto[1]), "Auto-DJ: passt")
+        self.assertTrue(lang.tell(self.party.auto[1]).startswith("Auto-DJ: passt"))
 
     async def test_late_genres_alternate(self):
         self.make({"kind": "late", "params": {"every": 1}})

@@ -38,7 +38,7 @@
 </div>
 <div class="bar"><div id="now"></div></div>
 <script type="module">
-import { $, GENRES, api, getState, run, el, say, clock, song, reasons, blocks, update, poll } from '/web/common.js';
+import { $, GENRES, api, getState, run, el, say, clock, song, reasons, blocks, heading, update, poll } from '/web/common.js';
 
 const act = (path, t, done, more) => run(async () => { const r = await api(path, { uri: t.uri, ...more }); if (done) $('msg').textContent = done(r); await refresh(); });
 
@@ -97,8 +97,8 @@ async function refresh() {
   $('running-title').textContent = s.paused ? say('Paused right now') : say('Now playing');
   update($('playing'), s.current, () => {
     if (!s.current) return [];
-    const row = song({ ...s.current, why: [], artists: [s.current.artists, GENRES[s.current.genre], s.current.decade].filter(Boolean).join(' · ') });
-    return [whySong(row, s.current, ...(s.current.genre_why ? [{ label: say('Genre'), text: s.current.genre_why }] : []))];
+    const row = song({ ...s.current, why: [] });
+    return [el('li', { className: 'block' }, ...heading(GENRES[s.current.genre], s.current.era)), whySong(row, s.current, ...(s.current.genre_why ? [{ label: say('Genre'), text: s.current.genre_why }] : []))];
   });
   update($('general'), s.kinds, () => s.kinds.map(k => el('li', { className: k.done ? 'song met' : 'song' },
     el('div', { className: 'text' }, el('b', { textContent: `${k.done ? '✓ ' : ''}${k.name}` }), el('span', { className: 'dim', textContent: k.status })),
