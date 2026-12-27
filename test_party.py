@@ -671,7 +671,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.party.current["uri"], "apple:2")
 
     async def test_phase_guides_genres_and_wishes(self):
-        await self.party.configure({"phase": "dinner", "occasion": "Hochzeit", "details": "wird 40"})
+        await self.party.configure({"phase": "dinner", "occasion": "Hochzeit", "title": "wird 40"})
         self.assertEqual(self.party.brain.occasion, "Wedding, wird 40")  # stored in English, whoever chose it
         self.assertEqual(set(self.party.rules.auto_genres(None)[0]), {"dinner", "easy", "soul", "classic"})
         await self.party.wish(song(1, "rock"), "lea")
@@ -1507,7 +1507,8 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p = self.party
         p.ideas = [song(1, "rock", votes=0)]
         await p.configure({"title": "  Ollis   Party " + "x" * 99})
-        self.assertEqual((p.state()["title"][:13], len(p.state()["title"]), len(p.ideas)), ("Ollis Party x", 60, 1))
+        self.assertEqual((p.state()["title"][:13], len(p.state()["title"]), len(p.ideas)), ("Ollis Party x", 60, 0))
+        self.assertIn("Ollis Party", p.brain.occasion)  # for the Auto-DJ, that is why its ideas are new
         self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).settings["title"][:11], "Ollis Party")
 
     async def test_same_name_and_year_is_the_same_guest(self):

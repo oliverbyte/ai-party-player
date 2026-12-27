@@ -97,9 +97,7 @@ poll(async () => {
   const s = await getState(), c = s.current;
   liven(s.paused ? 70 : c?.bpm, s.paused ? '' : c?.genre);
   const genre = c ? GENRES[c.genre] : say('Starting soon');
-  // The occasion follows the name unless the name says it already.
-  const known = s.title.toLowerCase().includes(s.occasion.toLowerCase());
-  $('party').textContent = [s.title, !known && s.occasion].filter(Boolean).join(' · ') || (c ? '' : 'AI Party Player');
+  $('party').textContent = s.title || (c ? '' : 'AI Party Player');
   $('kicker').textContent = [s.paused ? say('Paused') : c ? say('Now') : '', c && s.phase].filter(Boolean).join(' · ');
   const decade = c ? c.decade || s.decade : '';
   $('genre-name').textContent = genre;

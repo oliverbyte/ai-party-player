@@ -38,13 +38,12 @@
   </section>
 
   <section id="tab-party" hidden>
-    <label>Name of the party <span class="dim">(on the big screen and the guest page, otherwise the occasion is shown)</span><input id="title" maxlength="60"></label>
+    <label>Name of the party <span class="dim">(on the big screen and the guest page, the Auto-DJ takes it into account as well, for example “Anna turns 40”)</span><input id="title" maxlength="60"></label>
     <div class="props">
       <label>Occasion<select id="occasion"></select></label>
       <label>Country or region<select id="country"></select></label>
     </div>
     <p class="dim">The country decides which party classics and favourites play in every genre.</p>
-    <label>More about the occasion <span class="dim">(only for the Auto-DJ, for example “turns 40”)</span><input id="details" maxlength="300"></label>
     <h2>QR codes and links</h2>
     <div class="wrap" id="reach" role="group" aria-label="Address"><button data-to="public">Cloudflare</button><button data-to="local">Local (Wi-Fi)</button></div>
     <p class="dim" id="reach-note"></p>
@@ -337,7 +336,7 @@ function show(s) {
     $(id).value = s[id];
     $(id).classList.toggle('set', Boolean(s[id]));
   }
-  for (const id of ['title', 'details', 'volume']) if (document.activeElement !== $(id)) $(id).value = s[id];
+  for (const id of ['title', 'volume']) if (document.activeElement !== $(id)) $(id).value = s[id];
   $('autodj').checked = s.autodj;
   if (s.error) $('msg').textContent = s.error;
 }
@@ -359,7 +358,6 @@ $('genre').onchange = async e => {
   await settings();
 };
 $('title').onchange = e => store({ title: e.target.value.trim() });
-$('details').onchange = e => store({ details: e.target.value.trim() });
 $('autodj').onchange = e => store({ autodj: e.target.checked });
 $('volume').onchange = e => { const volume = +e.target.value; e.target.blur(); store({ volume }); };
 

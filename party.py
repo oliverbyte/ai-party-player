@@ -78,8 +78,7 @@ HOME = MARKET.upper() if MARKET.upper() in COUNTRIES else "DE"  # the country fo
 # For each property the host can set, "" means that the Auto-DJ decides.
 SETTINGS = {
     "occasion": "",
-    "title": "",  # name of the party for everybody to see
-    "details": "",  # about the occasion, only for the model
+    "title": "",  # name of the party, for everybody to see and for the model
     "phase": "",
     "decade": "",
     "language": "",
@@ -231,7 +230,7 @@ class Party:
 
     async def configure(self, new: dict):
         new = check_settings(new)
-        if any(new.get(k, self.settings[k]) != self.settings[k] for k in ("occasion", "details", "phase", "decade", "language", "country")):
+        if any(new.get(k, self.settings[k]) != self.settings[k] for k in ("occasion", "title", "phase", "decade", "language", "country")):
             self.forget_ideas()
         self.settings |= new
         self._apply()
@@ -246,7 +245,7 @@ class Party:
             await self._tell(cmd="volume", volume=self.settings["volume"])
 
     def _apply(self):
-        about = [self.settings["occasion"], self.settings["details"]]
+        about = [self.settings["occasion"], self.settings["title"]]
         self.brain.occasion = ", ".join(a for a in about if a)
         self.rules.phase = self.settings["phase"]
         self.brain.decade, self.brain.language = self.settings["decade"], self.settings["language"]
