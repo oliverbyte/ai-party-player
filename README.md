@@ -124,8 +124,8 @@ wish or play a song), **Party** (occasion, country, QR codes and links, playlist
 The host page lists the rest of the running block and all later blocks. Drag songs within their block to change
 the order, which then outranks tempo and votes until that block is over.
 
-The guest page shows the running song and in short why it plays. Every block, running or planned,
-says why its genre was chosen, on the host page in more detail under "Why?".
+The guest page shows the running song, and "Why?" unfolds in short why it plays. Every block, running or planned,
+says there why its genre was chosen, on the host page in more detail.
 "Play now" next to a later genre goes straight to it. Suggestions and wishes before it are planned anew.
 ✕ leaves out the whole genre: it pauses for two blocks, and wishes for it wait. Songs do not overlap, since Apple's web player
 plays one at a time, but the next one is loaded early, so one fades out and the other fades in without a gap.

@@ -38,7 +38,7 @@
 </div>
 <div class="bar"><div id="now"></div></div>
 <script type="module">
-import { $, GENRES, api, getState, run, el, say, clock, song, blocks, update, poll } from '/web/common.js';
+import { $, GENRES, api, getState, run, el, say, clock, song, reasons, blocks, update, poll } from '/web/common.js';
 
 const act = (path, t, done, more) => run(async () => { const r = await api(path, { uri: t.uri, ...more }); if (done) $('msg').textContent = done(r); await refresh(); });
 
@@ -51,17 +51,22 @@ const wish = t => song(t, el('button', { className: 'main', textContent: say('Wi
   }).finally(() => e.target.disabled = false);
 } }));
 
-/* Why the genre of a block is on. */
-const whyGenre = t => t.genre_why ? el('p', { className: 'why' }, el('b', { textContent: say('Why?') }), ' ' + t.genre_why) : null;
+/* Why the genre of a block is on, and why a song plays. */
+const whyGenre = t => t.genre_why ? reasons('genre ' + t.uri, [{ label: say('Genre'), text: t.genre_why }]) : null;
+function whySong(row, t, ...more) {
+  const facts = [...(t.song_why || t.reasons || t.why).map(text => ({ label: say('Song'), text })), ...more];
+  if (facts.length) row.querySelector('.text').append(reasons(t.uri, facts));
+  return row;
+}
 
 function planned(t) {
   const label = t.starts ? say('approx. {time}', { time: clock(t.starts) }) : '';
-  const line = { ...t, why: t.song_why || t.why.slice(0, 1), artists: [t.artists, label].filter(Boolean).join(' · ') };
+  const line = { ...t, why: [], artists: [t.artists, label].filter(Boolean).join(' · ') };
   const tally = say(t.downs ? '{n} for it, {downs} against' : '{n} for it', { n: t.votes, downs: t.downs });
-  if (t.mine) return song({ ...line, why: [say('Your wish, {votes}', { votes: tally })] }, el('button', { textContent: say('Withdraw'), onclick: () => act('/api/withdraw', t) }));
+  if (t.mine) return whySong(song({ ...line, why: [say('Your wish, {votes}', { votes: tally })] }, el('button', { textContent: say('Withdraw'), onclick: () => act('/api/withdraw', t) })), t);
   const button = (sign, n, mine, way, text) => el('button', { textContent: `${sign} ${n}`, ariaPressed: String(mine), title: mine ? say('Take back my vote') : text,
     ariaLabel: say('{action}: {song}, so far {n}', { action: text, song: t.name, n }), onclick: () => act('/api/vote', t, null, { vote: mine ? 0 : way }) });
-  return song(line, el('div', { className: 'votes' }, button('▲', t.votes, t.voted, 1, say('Vote for')), button('▼', t.downs, t.down, -1, say('Vote against'))));
+  return whySong(song(line, el('div', { className: 'votes' }, button('▲', t.votes, t.voted, 1, say('Vote for')), button('▼', t.downs, t.down, -1, say('Vote against')))), t);
 }
 
 let profile = null, editing = false;
@@ -92,9 +97,8 @@ async function refresh() {
   $('running-title').textContent = s.paused ? say('Paused right now') : say('Now playing');
   update($('playing'), s.current, () => {
     if (!s.current) return [];
-    const row = song({ ...s.current, why: s.current.reasons, artists: [s.current.artists, GENRES[s.current.genre], s.current.decade].filter(Boolean).join(' · ') });
-    row.querySelector('.text').append(whyGenre(s.current) || '');
-    return [row];
+    const row = song({ ...s.current, why: [], artists: [s.current.artists, GENRES[s.current.genre], s.current.decade].filter(Boolean).join(' · ') });
+    return [whySong(row, s.current, ...(s.current.genre_why ? [{ label: say('Genre'), text: s.current.genre_why }] : []))];
   });
   update($('general'), s.kinds, () => s.kinds.map(k => el('li', { className: k.done ? 'song met' : 'song' },
     el('div', { className: 'text' }, el('b', { textContent: `${k.done ? '✓ ' : ''}${k.name}` }), el('span', { className: 'dim', textContent: k.status })),

@@ -413,6 +413,7 @@
  "slowest song to start with": "langsamster Song zum Einstieg",
  "Soften changes of genre: the first song of a new block is very well known and still suits the mood before it.": "Genrewechsel abfedern: Der erste Song eines neuen Blocks ist sehr bekannt und passt noch zur Stimmung davor.",
  "Someone already wished for “{song}”, your vote now counts too.": "„{song}“ war schon gewünscht, deine Stimme zählt jetzt mit.",
+ "Song": "Song",
  "Song not found": "Lied nicht gefunden",
  "Song or artist": "Lied oder Interpret",
  "Song {n} in the block, {most} at most": "Song {n} im Block, höchstens {most}",

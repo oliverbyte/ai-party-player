@@ -56,6 +56,12 @@ export function song(t, ...actions) {
     ...(t.why || []).map(w => el('p', { className: 'why', textContent: w }))), ...actions.filter(Boolean));
 }
 
+/* "Why?" to unfold, with one line per fact: { label, text }. It stays open when the list is drawn anew. */
+const unfolded = new Set();
+export const reasons = (key, facts) => el('details', { className: 'reasons', open: unfolded.has(key), ontoggle: e => unfolded[e.target.open ? 'add' : 'delete'](key) },
+  el('summary', { textContent: say('Why?') }),
+  el('dl', { className: 'facts' }, ...(facts || []).flatMap(f => [el('dt', { textContent: f.label }), el('dd', { textContent: f.text })])));
+
 /* The planned songs under a heading per genre block, each made by show(track). note(track) adds to the heading. */
 export function blocks(tracks, show, note = () => null) {
   const out = [];

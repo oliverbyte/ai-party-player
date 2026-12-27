@@ -86,21 +86,17 @@
 <div class="bar"><div><div id="now" style="flex:1;min-width:0"></div><button id="toggle">Pause</button><button id="skip" class="main">Next</button></div></div>
 
 <script type="module">
-import { $, GENRES, setGenres, api, getState, run, el, say, many, clock, bpm, song, blocks, update, outdated, poll } from '/web/common.js';
+import { $, GENRES, setGenres, api, getState, run, el, say, many, clock, bpm, song, reasons, blocks, update, outdated, poll } from '/web/common.js';
 
 const act = (path, body, done) => run(async () => { const r = await api(path, body); if (done) $('msg').textContent = done(r); await refresh(); });
 let state = {};
 
-const facts = list => list.flatMap(f => [el('dt', { textContent: f.label }), el('dd', { textContent: f.text })]);
-const unfolded = new Set(); // songs and blocks whose reasons are open
-const reasons = (key, title, list) => el('details', { className: 'reasons', open: unfolded.has(key), ontoggle: e => unfolded[e.target.open ? 'add' : 'delete'](key) },
-  el('summary', { textContent: title }), el('dl', { className: 'facts' }, ...facts(list || [])));
-const whyGenre = t => reasons('genre ' + t.uri, say('Why?'), t.genre_facts);
+const whyGenre = t => reasons('genre ' + t.uri, t.genre_facts);
 
 function planned(t, running = false) {
   const line = [running && say('Now playing'), t.artists, t.decade, t.starts && say('approx. {time}', { time: clock(t.starts) }), bpm(t), t.wished && `▲ ${t.votes}`, t.downs > 0 && `▼ ${t.downs}`].filter(Boolean).join(' · ');
   const row = song({ ...t, artists: line, why: [] }, !running && el('button', { textContent: '✕', title: say('Remove'), ariaLabel: say('Remove {song}', { song: t.name }), onclick: () => act('/api/host/remove', { uri: t.uri }) }));
-  row.querySelector('.text').append(reasons(t.uri, say('Why?'), t.facts));
+  row.querySelector('.text').append(reasons(t.uri, t.facts));
   if (running) row.prepend(el('span', { className: 'grip now', textContent: '▶', ariaHidden: 'true' }));
   return row;
 }
