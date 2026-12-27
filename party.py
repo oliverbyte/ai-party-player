@@ -1672,9 +1672,10 @@ class Party:
                         self.auto = None  # another genre is better than the same decade again
                     return  # next time another decade, or a mix of all
                 if not found and bound and not self.settings["decade"] and (era := need.decade or int(decade or 0)):
+                    known = (need.genre, era) in self.scarce
                     self.scarce.add((need.genre, era))
                     self.empty_eras.add((need.genre, str(era)))
-                    if self.focus.pop(need.genre, None):
+                    if self.focus.pop(need.genre, None) and not known:  # else the same search would go on without a break
                         return  # look for other decades at once
                 if not found and need.genre == self.chosen != self.eased and self._party_only(need.genre):
                     self.eased = need.genre  # the host insists on it, so songs from no party playlist are fine as well

@@ -1883,12 +1883,23 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p._think(Need("pop", songs=3, decade=1960))  # the block is running already
             self.assertEqual(p.scarce, {("pop", 1960)})  # so the block may go beyond its decade
             self.assertNotIn("pop", p.focus)
-            p.focus["pop"] = ("1960", "")
+            self.assertFalse(p.resting)
+            await p._think(Need("pop", songs=3, decade=1960))
+            self.assertTrue(p.resting)  # not the same search over and over again
+            p.focus["pop"], p.empty_eras = ("1960", ""), set()
             await p._think(Need("pop", songs=3))
         self.assertNotIn("pop", p.focus)
         self.assertNotIn(p._pick_decade("pop"), ("", "1960"))
         p.rules = rules(without=("one_decade",))
         self.assertEqual(p._pick_decade("pop"), "")
+
+    def test_running_block_goes_beyond_its_decade(self):
+        now = song(9, "pop", 100, 0, decade="1970", artists="ABBA")
+        ideas = [song(1, "pop", 110, 0, decade="1970", artists="ABBA"), *(song(i, "pop", 100 + i, 0, decade="1980") for i in (2, 3, 4))]
+        given = dict(ideas=ideas, genre="pop", count=1, current=now, era=1970, bpm=100, artists={"abba"}, decade=lambda t: int(t["decade"]))
+        self.assertEqual(plan(**given)[1][0].decade, 1970)
+        out, _ = plan(**given, scarce={("pop", 1970)})  # the other song by ABBA is no help
+        self.assertEqual(ids(out)[:3], [2, 3, 4])
 
     async def test_playlists_fill_the_block(self):
         p = self.party

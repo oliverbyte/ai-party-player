@@ -269,7 +269,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         home, firm = decade_of_block(fixed, by_host, mine, stock, genre, done, target) if rules.get("one_decade") is not None else (None, False)
         mark = home
         if home and (genre, home) in s.scarce and not by_host:
-            if done + sum(s.decade(t) is None or within(t, home) for t in fixed + mine + stock) < min(rules.least, most):
+            fit = take([], [t for t in mine + stock if s.decade(t) is None or within(t, home)], room)
+            if done + len(fixed) + len(fit) < min(rules.least, most):
                 home, firm = None, False  # a block of two decades is better than one of a single song
                 for years in (10, 20):  # but rather of decades close to each other
                     close = [t for t in stock if abs((s.decade(t) or mark) - mark) <= years]
