@@ -1645,6 +1645,28 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(played, ["techno"] * 4 + ["soul"])
         self.assertIsNone(p.chosen)
 
+    async def test_host_learns_that_a_chosen_genre_has_no_songs(self):
+        p = self.party
+        await p.configure({"autodj": False, "phase": "night"})
+        await self.online()
+        p.rules = rules()
+        p.change_genre("techno")
+        least = []
+
+        async def find(need):
+            least.append(p._party_only("techno"))
+            return []
+
+        with mock.patch.object(p, "_find", find):
+            await p._think(Need("techno", songs=4))
+            self.assertEqual((p.chosen, p.message()), ("techno", ""))  # once more without the party playlists
+            await p._think(Need("techno", songs=4))
+        self.assertEqual((least, p.chosen), ([1, 0], None))
+        p.error = ""  # as when the running song plays on
+        self.assertIn("Techno", lang.tell(p.message()))
+        p.change_genre("trance")
+        self.assertEqual(p.message(), "")
+
     async def test_genre_has_to_suit_the_phase(self):
         p = self.party
         await p.configure({"phase": "party"})

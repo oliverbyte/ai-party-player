@@ -16,7 +16,7 @@ import lang
 from lang import T
 from music import ROOT, UserError
 import tempo
-from rules import CALM, COUNTRIES, DECADES, GENRE_NAMES, GENRES, KINDS, LANGUAGES, PHASES, QUIET_PHASES, REMAKES, SOFT_PHASES, Rules, check_rule
+from rules import CALM, COUNTRIES, DECADES, GENRE_NAMES, GENRES, KINDS, LANGUAGES, PHASES, QUIET_PHASES, REMAKES, SEARCHES, SOFT_PHASES, Rules, check_rule
 
 log = logging.getLogger("dj")
 
@@ -38,7 +38,8 @@ OTHER_TAKE = re.compile(r"remix|\bmix\b(?<!radio mix)|live|karaoke|acoustic|akus
 SLOW = 130  # no sad or calm song feels faster, databases then count double time
 LYRICS = "https://lrclib.net/api/search"
 LYRICS_GAP = 0.4  # seconds between two requests, as its rules ask for
-CACHE = 7  # raise it when genres change, songs are then sorted anew
+CACHE = 8  # raise it when genres change, songs are then sorted anew
+RAVE = {"techno", "trance", "eurodance"}  # what version 8 tells apart differently
 SPLIT = {"house", "techno", "eurodance"}  # what version 5 divided further, older entries of other genres stay valid
 DEEZER_GENRES = {
     "electro": "house", "dance": "house", "techno/house": "house", "rock": "rock",
@@ -93,7 +94,7 @@ class Brain:
         self.originals: dict[str, str] = {}  # for covers only: who recorded the song first
         with contextlib.suppress(OSError, ValueError, AttributeError):
             for uri, song in json.loads(GENRES_FILE.read_text()).items():
-                if isinstance(song, dict) and song.get("genre") in GENRES and not self._split(song) and (song.get("v") == CACHE or song.get("v") in (5, 6) and song["genre"] != "techno" or song.get("v") == 4 and song["genre"] not in SPLIT):
+                if isinstance(song, dict) and song.get("genre") in GENRES and not self._split(song) and (song.get("v") == CACHE or song.get("v") in (5, 6, 7) and song["genre"] not in RAVE or song.get("v") == 4 and song["genre"] not in SPLIT):
                     self.genres[uri] = song["genre"]
                     if isinstance(song.get("bpm"), int | float) and song["bpm"] > 0:
                         self.bpm[uri] = song["bpm"]
@@ -119,7 +120,7 @@ class Brain:
     def _split(song: dict) -> bool:
         """Whether the entry is from before Neue Deutsche Welle was a genre and may belong there."""
         year = song.get("year")
-        return song.get("v") not in (6, CACHE) and song["genre"] == "pop" and song.get("language") == "de" and type(year) is int and 1978 <= year <= 1989
+        return song.get("v") not in (6, 7, CACHE) and song["genre"] == "pop" and song.get("language") == "de" and type(year) is int and 1978 <= year <= 1989
 
     def resort(self, genre: str, first: int, last: int):
         """Forget the genre of songs that may belong to a new, more special one."""
@@ -620,8 +621,8 @@ class Brain:
         if genre in REMAKES and any(self.guests) and self.rules.get("version_remake") is not None and not decade:
             tempo += (
                 " About half of the songs should be modern, fast dance covers or remakes, released since 2005, of hits the guests know from "
-                "their own youth, for example I'm Good (Blue) by David Guetta & Bebe Rexha, Infinity 2008 by Guru Josh Project, "
-                "What Is Love by Lost Frequencies, Freed from Desire by Drenchill or Ain't Nobody by Felix Jaehn. Vary them, every song has to be real " + GENRE_NAMES[genre] + ". Only remakes that were hits "
+                "their own youth" + ("" if genre in SEARCHES else ", for example I'm Good (Blue) by David Guetta & Bebe Rexha, Infinity 2008 by Guru Josh Project, "
+                "What Is Love by Lost Frequencies, Freed from Desire by Drenchill or Ain't Nobody by Felix Jaehn") + ". Vary them, every song has to be real " + GENRE_NAMES[genre] + ". Only remakes that were hits "
                 "themselves. Name the artist and the year of the remake. The other songs are originals, never cover versions."
             )
         elif self.rules.get("version_original") is not None:

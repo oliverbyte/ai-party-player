@@ -423,7 +423,7 @@ async def host_save(request: web.Request):
 
 def describe(party: Party) -> dict:
     return tell(party.settings | {
-        "error": party.error,
+        "error": party.message(),
         "genre": party.forced or party.chosen or "",
         "fitting": [g for g in genres.sorted_names() if g != "other" and party.rules.suits_phase(g)],
         "unusual": [g for g in genres.sorted_names() if g != "other" and not party.rules.suits_phase(g)],

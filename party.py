@@ -30,6 +30,7 @@ SETTINGS_FILE = ROOT / ".settings.json"
 EVENING = 12 * 3600  # songs older than this may play again
 TICK = 1.0
 IDEAS_PAUSE = 15.0  # before asking again after nothing was found
+NOTICE = 120.0  # how long the host sees that no songs were found
 IDEAS_TRIES = 2
 MOST_FAILURES = 3  # songs in a row that the player could not play, then it tries more slowly
 PREPARE = 15  # seconds before the end of a song when the player loads the next one
@@ -165,6 +166,8 @@ class Party:
         self.regarding: asyncio.Task | None = None
         self.stock_at = 0.0
         self.error: dict | str = ""
+        self.notice: tuple[dict | str, float] = "", 0.0  # what the host has to know although the music plays on, and until when
+        self.eased: str | None = None  # chosen genre of which the party playlists have too few songs
         self.saved: asyncio.Future | None = None
         self.thinking: asyncio.Task | None = None
         self.focus: dict[str, tuple[str, str]] = {}  # decade and language the Auto-DJ chose, by genre
@@ -492,7 +495,7 @@ class Party:
     def _party_only(self, genre: str) -> int:
         """In how many public party playlists a song has to be right now, 0 if that does not matter."""
         rule = self.rules.get("party_only")
-        return 0 if not rule or self.rules.phase in QUIET_PHASES | {"kids"} or genre in NICHE or not self.rules.suits_phase(genre) else rule["n"]
+        return 0 if not rule or self.rules.phase in QUIET_PHASES | {"kids"} or genre in NICHE or not self.rules.suits_phase(genre) or genre == self.chosen == self.eased else rule["n"]
 
     def _choices(self, genre: str, used: set[str]) -> list[str]:
         hits = self.brain.hits
@@ -1221,10 +1224,15 @@ class Party:
         if self.current and self.current["genre"] == genre:
             raise UserError("{genre} is playing already", genre=T(GENRE_NAMES[genre]))
         self.skipped.pop(genre, None)
-        self.goal = 0
+        self.goal, self.eased, self.notice = 0, None, ("", 0.0)
         self.forced = self.chosen = genre
         self.focus.pop(genre, None)
         self._hurry()
+
+    def message(self) -> dict | str:
+        """What went wrong, for the host."""
+        text, until = self.notice
+        return self.error or (text if time.monotonic() < until else "")
 
     def extend(self):
         """Host: one more song in the running block than planned, the Auto-DJ looks for it."""
@@ -1456,6 +1464,9 @@ class Party:
                 log.info("%s, found: %d in %.0f s", need, len(found), time.monotonic() - began)
                 if not found and any(self.focus.pop(need.genre, ())):
                     return  # next time a mix of all decades
+                if not found and need.genre == self.chosen != self.eased and self._party_only(need.genre):
+                    self.eased = need.genre  # the host insists on it, so songs from no party playlist are fine as well
+                    return
                 some = any(t["genre"] == need.genre for t in self.ideas + self.wishes)  # a short block is better than none
                 if not found and not some and self.auto and need.genre == self.auto[0]:
                     self.auto = None  # try another genre
@@ -1464,7 +1475,8 @@ class Party:
                     self.forced = self.chosen = None
                     decade, language = self.settings["decade"], self.settings["language"]
                     wanted = [GENRE_NAMES[need.genre], decade and DECADES[decade], language and LANGUAGES[language][0]]
-                    self.error = T("No songs found for {wanted}", wanted=join([T(w) for w in wanted if w]))
+                    text = T("No songs found for {wanted}", wanted=join([T(w) for w in wanted if w]))
+                    self.notice = text, time.monotonic() + NOTICE
         except EXPIRED as e:
             log.warning("Auto-DJ: %s", e or type(e).__name__)
         except Exception:

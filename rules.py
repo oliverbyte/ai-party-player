@@ -37,7 +37,7 @@ GENRES = {
     "hiphop": "Hip-Hop, Rap",
     "house": "House, deep house, melodic house and other dance pop from the radio, for example Robin Schulz, Felix Jaehn or Stardust",
     "eurodance": "Eurodance and dance pop of the nineties, happy hardcore, for example Scooter or Snap!",
-    "techno": "Techno, hard techno, hardstyle, rave: driving and hard, mostly without melody or vocals",
+    "techno": "Techno and rave: the rave hits of the 90s and 2000s by for example Scooter, Marusha, Westbam, Da Hool, Zombie Nation, Brooklyn Bounce or Dune as well as modern hard techno and hardstyle. Driving and hard",
     "trance": "Trance, vocal trance, dream house: melodic and euphoric with long build-ups, for example by ATB, Paul van Dyk, Tiësto or Robert Miles",
     "edm": "EDM since about 2008: big room, electro house, progressive house, dubstep, festival anthems with a big drop, for example Avicii, Martin Garrix, David Guetta or Swedish House Mafia",
     "dnb": "Only songs with fast broken Drum & Bass beats at 160 to 180 BPM, also Jungle and Liquid, for example Nobody to Love by Sigma, Hot Right Now by DJ Fresh, Watercolour by Pendulum or Feel the Love by Rudimental. Slower songs of these artists are pop or edm",
@@ -83,6 +83,15 @@ SEARCHES = {
     "discofox": [
         "Fantasy Ein weißes Boot", "Michael Wendler Sie liebt den DJ", "Wolfgang Petry Wahnsinn", "Andrea Berg Du hast mich tausendmal belogen",
         "Helene Fischer Phänomen", "Maite Kelly Warum hast du nicht nein gesagt", "Vanessa Mai Wolke 7", "Beatrice Egli Mein Herz", "Discofox Hits",
+    ],
+    "techno": [
+        "Zombie Nation Kernkraft 400", "Da Hool Meet Her at the Love Parade", "Scooter Hyper Hyper", "Marusha Somewhere Over the Rainbow",
+        "Brooklyn Bounce Bass Beats & Melody", "Westbam Sonic Empire Members of Mayday", "Dune Hardcore Vibes", "Underworld Born Slippy", "Scooter Maria (I Like It Loud)",
+        "U96 Das Boot", "Charly Lownoise & Mental Theo Wonderful Days", "Technohead I Wanna Be a Hippy", "Mark 'Oh Tears Don't Lie", "RMB Spring", "Headhunterz", "Techno Classics",
+    ],
+    "trance": [
+        "ATB 9 PM (Till I Come)", "Robert Miles Children", "Paul van Dyk For an Angel", "Alice Deejay Better Off Alone", "Darude Sandstorm", "Energy 52 Café del Mar",
+        "Faithless Insomnia", "Kai Tracid", "Tiësto Adagio for Strings", "Ian Van Dahl Castles in the Sky", "Chicane Saltwater", "Safri Duo Played-A-Live",
     ],
     "dnb": ["Sigma Nobody to Love", "DJ Fresh Hot Right Now", "Rudimental Feel the Love", "Pendulum Watercolour", "Chase & Status Baddadan", "Sub Focus", "Wilkinson Afterglow"],
     "kids": ["Volker Rosin", "Simone Sommerland", "Detlev Jöcker"],
