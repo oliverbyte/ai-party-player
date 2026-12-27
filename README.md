@@ -135,8 +135,8 @@ jq -c 'select(.event == "song") | [.at, .song.artists, .song.name, .why]' logs/2
    nothing else is available. Then music is better than silence.
 5. **The same title never plays twice**, not even as another version or by another artist.
 6. **No artist twice in one block**, not even as a guest on another song. Further wishes wait for the next block.
-7. **One decade per block**: the one set by the host, else that of the top wish or one the Auto-DJ chooses. Songs may be
-   up to 5 years older or newer (adjustable). If there are too few, other decades fill the block rather than leaving it
+7. **One decade per block**: the one set by the host, else that of the top wish or one the Auto-DJ chooses. One of
+   three or four songs may be up to 5 years older or newer (adjustable). If there are too few, other decades fill the block rather than leaving it
    short. Only the last song may be from another decade, as a bridge to the next block, for the Auto-DJ only from the one right before or after. Wishes from other decades take
    that place or wait.
 

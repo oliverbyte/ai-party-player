@@ -41,6 +41,7 @@ class Situation:
     heard: Counter = field(default_factory=Counter)  # songs played tonight by guest
     artists: set[str] = field(default_factory=set)  # who played in the running block
     current: dict | None = None  # the running song
+    heard_block: list[dict] = field(default_factory=list)  # songs of the running block so far
     native: Callable[[dict], bool] = lambda t: False  # sung in the language of the country
     order: list[str] = field(default_factory=list)  # songs the host put in order in the running block
     # Later blocks whose songs stay together in this order, and whether the host arranged them.
@@ -100,6 +101,12 @@ def fits(track: dict, floor: float | None, since: int | None = None, decade: int
 
 def by_tempo(tracks: list[dict]) -> list[dict]:
     return sorted(tracks, key=lambda t: t.get("bpm") or LAST)
+
+
+def main_decade(block: list[dict], decade: Callable[[dict], int | None]) -> int | None:
+    """The decade most songs of the block are from, in a tie the one it was planned for."""
+    eras = Counter(d for t in block if (d := decade(t)))
+    return max(eras, key=lambda d: (eras[d], d == block[0].get("home")), default=None)
 
 
 def genre_tests(
@@ -288,6 +295,10 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         chosen = take([], [t for t in mine if t not in away], room)
         strangers = [t for t in stock if home and not within(t, home)]
         stock = [t for t in stock if t not in strangers]
+        if home and (genre, home) not in s.scarce:  # most songs are really of the decade, else its name would be wrong
+            off = [t for t in stock if s.decade(t) not in (None, home)]
+            few = (done + len(fixed) + target - 1) // 2 - sum(s.decade(t) not in (None, home) for t in (s.heard_block if done else []) + fixed + chosen)
+            stock = [t for t in stock if t not in off[max(few, 0) :]]
 
         def fill_up(target: int) -> list[dict]:
             # The best song may be too fast or too modern for all others, then another one to begin with fills the block better.
@@ -457,6 +468,6 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             break
         if got := fill(new, 0, None, reason, asked):
             genre, done = new, got
-            epoch = out[-got]["home"] or s.decade(out[-got]) or epoch
+            epoch = main_decade(out[-got:], s.decade) or epoch
             now[0] = genre
     return out, needs

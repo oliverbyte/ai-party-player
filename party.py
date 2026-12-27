@@ -21,7 +21,7 @@ import push
 from brain import BIRTH_YEARS, IDEAS, MOODS, Brain
 from lang import N, T, join, original, sentences, speak, spellings, tell, word
 from music import MARKET, ROOT, Music, UserError, artist_names, song_key, title_key
-from plan import Need, Situation, by_tempo, fits, genre_tests, make_plan, rank, score, votes
+from plan import Need, Situation, by_tempo, fits, genre_tests, main_decade, make_plan, rank, score, votes
 from rules import (
     CALM, COUNTRIES, DANCE_TEMPO, DANCED_TO, DATED, DECADES, EARLY_PHASES, GENRE_ERAS, GENRE_NAMES, GERMAN_SPEAKING, HOMELY, LANGUAGE_NAMES, LANGUAGES, LEGACY, NICHE, NOT_DANCED, PHASES, QUIET_PHASES, REMAKES, SEARCHES, SOFT_PHASES, Rules, choose, clock_now, close, minutes,
     title,
@@ -803,13 +803,15 @@ class Party:
 
     def _decade_before(self, genre: str | None = None) -> int | None:
         """The main decade of the block before the next one of the genre, or of the last one planned."""
-        before = self._home(self.history[-self.count]) if self.current and 0 < self.count <= len(self.history) else None
+        blocks = [self.history[-self.count :]] if self.current and 0 < self.count <= len(self.history) else []
         for t in self.plan()[0] if genre is None or genre != self.forced else []:  # what the host chose comes next
             if t["pos"] == 1:
                 if t["genre"] == genre:
                     break
-                before = self._home(t) or before
-        return before
+                blocks.append([])
+            if blocks:
+                blocks[-1].append(t)
+        return next((d for block in reversed(blocks) if (d := main_decade(block, self._decade))), None)
 
     def _repeats(self, genre: str, before: int | None) -> bool:
         """Whether a block of the genre could only be of the same decade as the one before."""
@@ -1159,6 +1161,7 @@ class Party:
                 native=self._native,
                 decade=self._decade,
                 near=self._near,
+                heard_block=self.history[-self.count :] if now and self.count else [],
                 era=self._home(self.history[-self.count]) if now and 0 < self.count <= len(self.history) else None,
                 wanted=int(self.settings["decade"]) if self.settings["decade"] else None,
                 decades={g: int(d) for g, (d, _) in self.focus.items() if d},
@@ -1806,7 +1809,9 @@ class Party:
                 self.ideas += songs  # at once, so that they can still play in this block
 
         def lacking() -> int:
-            return want - sum(fits(t, floor, need.since, self._decade(t)) and (era[0] in ("", self.brain.decade_of(t)) or self._near(t, int(era[0]))) for t in found)
+            good = [t for t in found if fits(t, floor, need.since, self._decade(t)) and (not era[0] or self.brain.decade_of(t) == era[0] or self._near(t, int(era[0])))]
+            exact = sum(era[0] in ("", self.brain.decade_of(t)) for t in good)
+            return want - exact - (1 if want > 1 and len(good) > exact else 0)  # one may be a few years off
 
         if self.rules.get("one_decade") is not None and not self.settings["decade"]:
             decade, language = self.focus.get(genre, ("", ""))
@@ -1904,6 +1909,8 @@ class Party:
             songs = by_tempo(songs)
         else:
             songs = self._best_known(songs)
+        if decade := self._era(genre)[0]:
+            songs.sort(key=lambda t: self.brain.decade_of(t) != decade)  # rather those that are really of the decade
         picked = []
         for t in songs:
             if len(picked) < want and not artist_names(t) & stars:
@@ -2178,15 +2185,15 @@ class Party:
                 blocks.append([])
             blocks[-1].append(t)
 
-        def era_of(first: dict) -> dict | str:
-            home, name = first.get("home"), self._decade_name(first)
-            return T(DECADES[str(home)]) if name and home and self._near(first, home) else name
+        def certain(t: dict) -> int | None:
+            return int(d) if (d := self.brain.decade_of(t, sure=True)) else None
 
-        running = era_of(self.history[-self.count]) if self.current and 0 < self.count <= len(self.history) else ""
-        eras = []
-        for block in blocks:
-            common = Counter(d for t in block if (d := self.brain.decade_of(t, sure=True))).most_common(1)
-            eras += [block is blocks[0] and running or (T(DECADES[common[0][0]]) if common else "")] * len(block)
+        blocks[0] = [*(self.history[-self.count :] if self.current and 0 < self.count <= len(self.history) else []), *blocks[0]]
+        names = [T(DECADES[str(d)]) if block and (d := main_decade(block, certain)) else "" for block in blocks]
+        running, eras, at = names[0], [], 0
+        for t in plan:
+            at += t["pos"] == 1
+            eras.append(names[at])
         for t, era in zip(upcoming, eras, strict=True):
             t["era"] = era
         planned = {t["uri"] for t in plan}

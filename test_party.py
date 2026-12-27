@@ -1932,12 +1932,19 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             return [song(i, "pop", 100 + i, 0, year=y) for i, y in enumerate(years)]
 
         given = dict(auto=("pop", ""), decades={"pop": 1990}, decade=lambda t: t["year"] // 10 * 10, near=near)
-        out, needs = plan(ideas=some(1984, 1987, 1995, 1999, 2003, 2005), **given)
-        self.assertEqual(([t["year"] for t in out], needs), ([1987, 1995, 1999, 2003], []))
+        out, needs = plan(ideas=some(1984, 1987, 1994, 1995, 1999, 2003, 2005), **given)
+        self.assertEqual(([t["year"] for t in out], needs), ([1987, 1994, 1995, 1999], []))
+        out, needs = plan(ideas=some(1986, 1987, 1995, 2003, 2004), **given)  # only one of them, or it would be no block of the 90s
+        self.assertEqual((sum(not 1990 <= t["year"] <= 1999 for t in out), bool(needs)), (1, True))
+        self.assertEqual(party_module.main_decade([{"d": 1980, "home": 1990}, {"d": 1990}], lambda t: t["d"]), 1990)
+        self.assertEqual(party_module.main_decade([{"d": 1980, "home": 1990}, {"d": 1980}], lambda t: t["d"]), 1980)
         self.assertEqual({t["home"] for t in out}, {1990})
         # The first song was one of the 80s, still the block goes on with the 90s.
         out, _ = plan(ideas=some(1981, 1994, 1996, 2004), genre="pop", count=1, bpm=90, current=song(9, "pop", 90, year=1987), era=1990, **given)
         self.assertEqual([t["year"] for t in out], [1994, 1996, 2004])
+        played = song(9, "pop", 90, year=1987)
+        out, _ = plan(ideas=some(1994, 1996, 2004), genre="pop", count=1, bpm=90, current=played, heard_block=[played], era=1990, **given)
+        self.assertEqual([t["year"] for t in out], [1994, 1996])  # one a few years off is enough
 
     async def test_leeway_of_the_decade(self):
         p = self.party
