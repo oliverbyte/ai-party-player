@@ -15,7 +15,7 @@
   <h1>Your guests wish. <span>The DJ explains.</span></h1>
   <p class="lead">A party jukebox for Apple Music that runs on your own computer. Guests scan a QR code, wish for songs and vote. An Auto-DJ sorts everything into genre blocks, fills the gaps by your rules and gives a reason for every song.</p>
   <div class="go"><a href="docs.html#setup-once">Set it up</a><a href="https://github.com/oliverbyte/ai-party-player">View the code</a></div>
-  <figure><img src="img/screen.png" width="1600" height="900" alt="Big screen: Disco from the 70s is playing, Dancing Queen by ABBA, after this song comes pop. A QR code invites guests to wish for songs."><figcaption>The big screen, with demo guests. It shows what is playing, what comes next and how to join. The app itself is in German.</figcaption></figure>
+  <figure><img src="img/screen.png" width="1600" height="900" alt="Big screen: Disco from the 70s is playing, Dancing Queen by ABBA, after this song comes pop. A QR code invites guests to wish for songs."><figcaption>The big screen, with demo guests. It shows what is playing, what comes next and how to join. The app speaks English and German, whichever the browser prefers.</figcaption></figure>
 </section>
 
 <section id="plan">
@@ -38,26 +38,26 @@
   <h2>One page for guests, one for the host</h2>
   <div class="pages">
     <figure class="guest"><img src="img/guest.png" width="824" height="1760" loading="lazy" alt="Guest page on a phone: search for a song, see what is playing and why, vote songs up or down"><figcaption>Guests need no app. They enter a name, their year of birth and what they surely dance to. If no song comes to mind, they can wish for a genre, a decade or a language.</figcaption></figure>
-    <figure><img src="img/host.png" width="1080" height="1470" loading="lazy" alt="Host page: the running song with ten reasons, below it the next block with buttons to play or skip it"><figcaption>The host sets phase, genre, decade and language, or leaves them to the Auto-DJ. “Warum?” lists every reason for a song: who wished for it, how many of the guests know it and how many public party playlists contain it.</figcaption></figure>
+    <figure><img src="img/host.png" width="1080" height="1470" loading="lazy" alt="Host page: the running song with ten reasons, below it the next block with buttons to play or skip it"><figcaption>The host sets phase, genre, decade and language, or leaves them to the Auto-DJ. “Why?” lists every reason for a song: who wished for it, how many of the guests know it and how many public party playlists contain it.</figcaption></figure>
   </div>
 </section>
 
 <section class="two" id="rules">
   <div><h2>You make the rules</h2>
     <p>Every decision comes from a rule that you can edit, switch off, delete or move up and down, on the web and during the party. You can also write a rule in your own words, a language model turns it into a matching one.</p>
-    <p>These rules are switched on by default. They are made for weddings, birthdays and New Year’s Eve in Germany, not for clubs. The texts are the ones from the app, in German.</p></div>
+    <p>These rules are switched on by default. They are made for weddings, birthdays and New Year’s Eve in Germany, not for clubs. The texts are the ones from the app.</p></div>
   <div>{{rules}}</div>
 </section>
 
 <section>
   <h2>{{genre_count}} genres, and your own</h2>
-  <ul class="names" lang="de">{{genres}}</ul>
+  <ul class="names">{{genres}}</ul>
   <p style="margin-top:28px">Type the name of a missing genre. The language model adds a description, typical songs and the genre it is most like.</p>
 </section>
 
 <section>
   <h2>{{phase_count}} phases of an evening</h2>
-  <ul class="names" lang="de">{{phases}}</ul>
+  <ul class="names">{{phases}}</ul>
   <p style="margin-top:28px">Each phase allows only the genres that suit it. No techno during dinner, no ballads at the peak of the party, unless the host wants them.</p>
 </section>
 

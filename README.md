@@ -7,7 +7,7 @@ arranges the songs in genre blocks, fills the gaps and explains every decision o
 
 ![The big screen shows the genre, the decade, the running song and what comes next](site/img/screen.png)
 
-The pages for guests and host are in German. The default rules are made for private parties in Germany, Austria and
+The pages are in English or German, whichever the browser of each guest prefers. The default rules are made for private parties in Germany, Austria and
 Switzerland, but the country can be changed.
 
 | File | Purpose |
@@ -19,9 +19,11 @@ Switzerland, but the country can be changed.
 | `genres.py` | Genres the host adds or changes |
 | `genres.json` | Your own genres, edited on the host page (created when you first change them) |
 | `rules.json` | Your rules, edited on the host page (created when you first change them) |
-| `rules.default.json` | Default rules for "Standardregeln wiederherstellen" |
+| `rules.default.json` | Default rules for "Restore the default rules" |
 | `brain.py` | Language model: genres, suggestions, custom rules |
 | `hits.py` | Popularity of songs at parties, from public playlists |
+| `lang.py` | Picks the language of a page and translates texts |
+| `locales/` | One file per language, English is written in the code |
 | `tunnel.py` | Optional public address through Cloudflare |
 | `tempo.py` | Measures the tempo of songs Deezer does not know |
 | `music.py` | Apple Music search, charts and token |
@@ -51,7 +53,7 @@ uv run app.py
 ```
 
 - **Big screen:** the address printed at the start, or the link on the host page, on the computer connected to the speakers. Press
-  "Musik hier abspielen" and sign in to Apple Music once. This tab plays the music, keep it open.
+  "Play music here" and sign in to Apple Music once. This tab plays the music, keep it open.
 - **Host page:** <http://127.0.0.1:8420/admin> on this computer, or on your phone in the same Wi-Fi
   with the local QR code or link under Party. Do not share that link. To lock out all phones, delete
   `.admin-key` and restart.
@@ -66,7 +68,7 @@ on this computer. The big screen and the host page work only in the same network
 page `/admin` has no code, other devices need the link with the key. With a tunnel the QR code on the big screen always leads
 to the public address. The host page offers
 every link as text and QR code. Only this computer plays music, on other devices the big screen is silent.
-"Neue Party anlegen" under Party deletes guests, wishes and history and makes a new code, the old one stops working.
+"Start a new party" under Party deletes guests, wishes and history and makes a new code, the old one stops working.
 
 ### Reachable from the internet
 
@@ -89,9 +91,9 @@ cloudflared tunnel route dns party party.example.com
 Then set `TUNNEL_NAME=party` and `PUBLIC_URL=https://party.example.com` in `.env`. The keys of the tunnel stay in
 `~/.cloudflared`, do not share them.
 
-The host page has six areas: **Live** (phase, genre, decade, language, volume and the plan), **Suche** (find,
+The host page has six areas: **Live** (phase, genre, decade, language, volume and the plan), **Search** (find,
 wish or play a song), **Party** (occasion, country, QR codes and links, playlist),
-**Publikum** (years of birth, genres and what each guest did), **Genres** and **Regeln**.
+**Audience** (years of birth, genres and what each guest did), **Genres** and **Rules**.
 
 ## How songs are arranged
 
@@ -118,7 +120,7 @@ The host page lists the rest of the running block and all later blocks. Drag son
 the order, which then outranks tempo and votes until that block is over.
 
 The guest page shows the running song and in short why it plays and why its genre was chosen.
-"Jetzt spielen" next to a later genre goes straight to it. Suggestions and wishes before it are planned anew.
+"Play now" next to a later genre goes straight to it. Suggestions and wishes before it are planned anew.
 ✕ leaves out the whole genre: it pauses for two blocks, and wishes for it wait. Songs do not overlap, since Apple's web player
 plays one at a time, but the next one is loaded early, so one fades out and the other fades in without a gap.
 
@@ -143,7 +145,7 @@ open in the last 10 minutes.
 
 ### Rules
 
-All of this can be changed under "Regeln" on the host page: edit, switch off, delete, add and
+All of this can be changed under "Rules" on the host page: edit, switch off, delete, add and
 reorder. In the groups for genre, wishes and order, the topmost rule decides and the next one only breaks
 ties. Each rule is explained there.
 
@@ -159,7 +161,7 @@ new ones change the mix of ages, songs and genres planned already are checked ag
 The Auto-DJ leaves out sad songs, except in blocks of ballads and in phases such as the first dance. Guests may
 still wish for them.
 
-"Musik aus allen Zeiten mischen" counts from which decades the last songs came and looks for those that came too short.
+"Mix music from all times" counts from which decades the last songs came and looks for those that came too short.
 By default 40 % are from the youth of the guests, the rest are newer and older hits. In house, EDM, techno, Eurodance and
 Drum & Bass about half of the suggestions are modern remakes of hits the guests know from their youth.
 
@@ -167,12 +169,12 @@ The Auto-DJ prefers the original artist to covers and avoids live versions, and 
 wishes. All of these are rules as well. The language model tells what is a cover. Guests always get the
 recording they chose.
 
-"Später am Abend härter" keeps techno, Drum & Bass, metal and Ballermann for after midnight and then mixes in
+"Harder later in the evening" keeps techno, Drum & Bass, metal and Ballermann for after midnight and then mixes in
 such a block every now and then.
 
 ### Phase, genre, decade, language, occasion and country
 
-Each of these can be set or left on "Automatisch", then the Auto-DJ decides.
+Each of these can be set or left on "Automatic", then the Auto-DJ decides.
 
 - **Phase:** guests arriving, dinner, dance of honour, couples dancing, full party, last songs and
   more. It limits the genres. Wishes that do not fit wait for a suitable phase.
@@ -183,17 +185,26 @@ Each of these can be set or left on "Automatisch", then the Auto-DJ decides.
   edited. An own genre takes over from the similar one which phases, guests and transitions suit it. Songs known
   already are sorted anew, and when it is deleted they go back to the similar genre. Built-in genres can be renamed,
   described differently and switched off, but not deleted.
-- **Genre:** applies to the next block, then it goes back to "Automatisch".
+- **Genre:** applies to the next block, then it goes back to "Automatic".
 - **Decade:** when the songs were first released, independent of the genre. It applies until you
-  change it and only guides the Auto-DJ, guests may wish for songs of any decade. On "Automatisch" the Auto-DJ picks
+  change it and only guides the Auto-DJ, guests may wish for songs of any decade. On "Automatic" the Auto-DJ picks
   a focus for each of its blocks. The model names the year of the first release, because Apple often
   gives that of a compilation.
 - **Language:** German, English or international, which means any other language. It only guides the
-  Auto-DJ, too. On "Automatisch" it picks a focus for its blocks, as for the decade.
+  Auto-DJ, too. On "Automatic" it picks a focus for its blocks, as for the decade.
 - **Occasion:** wedding, birthday, New Year's Eve and so on, with optional details such as
-  "wird 40". On "Automatisch" the model infers it from the date.
-- **Country:** decides which party classics and local hits are chosen. "Automatisch" is the country
+  "turns 40". On "Automatic" the model infers it from the date.
+- **Country:** decides which party classics and local hits are chosen. "Automatic" is the country
   of your Apple Music subscription, `MARKET` in `.env`.
+
+### Languages
+
+Each page is in the language the browser asks for: the big screen may be in German while a guest reads English. This also goes
+for the reasons, the rules and what the language model writes for the guests. Rules in your own words stay as you wrote them.
+
+English is written in the code and is used for every browser without a language of its own. To add one, copy `locales/de.json` to for
+example `locales/fr.json`, translate the right-hand side, keep the names in `{…}` and set `@language` to the English name
+of the language. The tests report texts that are missing.
 
 ### Where the default rules come from
 
@@ -207,11 +218,11 @@ They summarise advice from working DJs for private parties, not scientific findi
 
 ## Good to know
 
-- The Auto-DJ only picks Christmas songs if the occasion is "Weihnachtsfeier". Guests can always
+- The Auto-DJ only picks Christmas songs if the occasion is "Christmas party". Guests can always
   wish for them.
 - The tempo comes from Deezer, if need be from another release of the same recording. If Deezer does not know it,
   the app measures it from Apple's 30 second preview, for which it needs `ffmpeg` or a Mac. Only if that fails too the
-  model estimates it, shown as "ca.". Deezer
+  model estimates it, shown as "approx.". Deezer
   often lists slow songs at double tempo, so the app halves 130 BPM and more for sad and calm songs, 165 and more for hip-hop, R&B and reggae and 185 and
   more for all others.
 - The model judges the mood of a song by the first lines of its lyrics from [LRCLIB](https://lrclib.net). Artist
@@ -220,7 +231,7 @@ They summarise advice from working DJs for private parties, not scientific findi
 - Without an Apple key, Apple allows only about 20 searches a minute.
 - Guests are recognised by a cookie. Someone who deletes it can vote again.
 - Wishes, votes and history survive a restart for 12 hours. For a new party earlier than that,
-  press "Neue Party anlegen" under Party.
+  press "Start a new party" under Party.
 - With `HOST=127.0.0.1` in `.env` only this computer can open the pages.
 
 Tests: `uv run python -m unittest`

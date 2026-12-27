@@ -1,11 +1,13 @@
 /* Plays what the server says: whole songs through Apple's MusicKit, or previews without a key. */
+import { say } from '/web/common.js';
+
 // Apple plays one song at a time, so songs cannot overlap. Instead the next one is loaded beforehand,
 // the old one fades out and the new one fades in at once. Seconds, CUT is what is left of a song then.
 const FADE = 1.2, END_FADE = 6, FADE_IN = 2, CUT = 0.7;
 const sleep = s => new Promise(r => setTimeout(r, s * 1000));
 /* MusicKit now and then never answers. Waiting for ever would block everything the server says later. */
 const PATIENCE = 12;
-const within = (job, s = PATIENCE) => Promise.race([job, sleep(s).then(() => { throw Object.assign(new Error('Apple Music antwortet nicht'), { hung: true }); })]);
+const within = (job, s = PATIENCE) => Promise.race([job, sleep(s).then(() => { throw Object.assign(new Error(say('Apple Music does not answer')), { hung: true }); })]);
 
 function loadMusicKit() {
   return new Promise((done, failed) => {
@@ -13,7 +15,7 @@ function loadMusicKit() {
     document.addEventListener('musickitloaded', () => done(), { once: true });
     const script = document.createElement('script');
     script.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
-    script.onerror = () => failed(new Error('Apples MusicKit lädt nicht, ist das Internet da?'));
+    script.onerror = () => failed(new Error(say('Apple’s MusicKit does not load, is there an internet connection?')));
     document.head.append(script);
   });
 }
@@ -22,7 +24,7 @@ class Preview {
   audio = new Audio();
   constructor(ended) { this.audio.onended = ended; }
   async play(song, at) {
-    if (!song.preview) throw new Error('keine Vorschau vorhanden');
+    if (!song.preview) throw new Error(say('there is no preview'));
     this.audio.src = song.preview;
     this.audio.currentTime = at;
     await this.audio.play();
@@ -100,7 +102,7 @@ class Apple {
   get duration() { return this.music.currentPlaybackDuration || 0; }
   async save(name, ids) {
     await this.music.api.music('/v1/me/library/playlists', {}, { fetchOptions: { method: 'POST', body: JSON.stringify({
-      attributes: { name, description: 'Gespielt vom AI Party Player' },
+      attributes: { name, description: say('Played by AI Party Player') },
       relationships: { tracks: { data: ids.map(id => ({ id, type: 'songs' })) } },
     }) } });
   }
@@ -120,7 +122,7 @@ export async function start(music, onStatus) {
   const ended = () => { if (!loading && finished !== serial) { finished = serial; send({ type: 'ended' }); } };
   if (music) {
     await music.authorize();
-    if (!music.isAuthorized) throw new Error('Ohne Anmeldung bei Apple Music geht es nicht');
+    if (!music.isAuthorized) throw new Error(say('You have to sign in to Apple Music'));
   }
   const out = music ? new Apple(music, ended) : new Preview(ended);
   const setLevel = v => { level = v; out.volume = volume * v; };
@@ -152,7 +154,7 @@ export async function start(music, onStatus) {
         onStatus('');
       } catch (e) {
         // After a hang the server notices the silence itself, the song is not to blame.
-        if (e?.hung) onStatus('Apple Music antwortet nicht, neuer Versuch läuft. Hilft das nicht, lade diese Seite neu.');
+        if (e?.hung) onStatus(say('Apple Music does not answer, trying again. If that does not help, reload this page.'));
         else send({ type: 'failed', error: e?.message || String(e) });
       }
       loading = false;
@@ -163,7 +165,7 @@ export async function start(music, onStatus) {
     if (msg.cmd === 'save') {
       try { await out.save(msg.name, msg.ids); send({ type: 'saved' }); } catch (e) { send({ type: 'saved', error: e?.message || String(e) }); }
     }
-    if (msg.cmd === 'replaced') { wanted = false; await out.stop(); closed = true; onStatus('Die Musik spielt jetzt in einem anderen Fenster', true); }
+    if (msg.cmd === 'replaced') { wanted = false; await out.stop(); closed = true; onStatus(say('The music now plays in another window'), true); }
     report();
   }
   const report = () => { if (!loading && serial) send({ type: 'state', playing: out.playing, position: out.position, duration: out.duration }); };
@@ -176,7 +178,7 @@ export async function start(music, onStatus) {
       if (msg.cmd === 'play') newest = msg.serial;
       jobs = jobs.then(() => handle(msg)).catch(err => onStatus(err?.message || String(err)));
     };
-    socket.onclose = () => { if (!closed) { onStatus('Verbindung zur App verloren, neuer Versuch läuft'); setTimeout(connect, 2000); } };
+    socket.onclose = () => { if (!closed) { onStatus(say('Lost the connection to the app, trying again')); setTimeout(connect, 2000); } };
     socket.onopen = () => { newest = 0; onStatus(''); };
   };
   connect();

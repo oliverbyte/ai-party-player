@@ -9,6 +9,7 @@ import re
 import unicodedata
 
 import rules as r
+from lang import spellings, word
 from music import ROOT, UserError
 
 FILE = ROOT / "genres.json"
@@ -30,7 +31,7 @@ def load():
     except FileNotFoundError:
         return
     except (OSError, ValueError) as e:
-        raise UserError(f"{FILE.name} ist nicht lesbar: {e}") from e
+        raise UserError("{file} cannot be read: {error}", file=FILE.name, error=str(e)) from e
     for key, entry in (data.get("own") or {}).items():
         if key not in BUILT_IN["GENRE_NAMES"]:  # it may have become a built-in one
             own[key] = check(entry, key, unique=False)
@@ -51,10 +52,10 @@ def check(entry: dict, key: str = "", unique: bool = True) -> dict:
     """A clean copy of what the host or the model wrote. Fields that make no sense are left empty."""
     name = text(entry.get("name"), 30)
     if not name:
-        raise UserError("Bitte gib dem Genre einen Namen")
-    taken = {n.casefold() for k, n in r.GENRE_NAMES.items() if k != key}
+        raise UserError("Please give the genre a name")
+    taken = {s.casefold() for k, n in r.GENRE_NAMES.items() if k != key for s in spellings(n)}
     if unique and name.casefold() in taken:
-        raise UserError(f"„{name}“ gibt es schon")
+        raise UserError("“{genre}” exists already", genre=name)
     like = text(entry.get("like"), 30)
     first, last = (y if (y := entry.get(k)) in YEARS else None for k in ("from", "to"))
     if first and last and first > last:
@@ -67,12 +68,16 @@ def check(entry: dict, key: str = "", unique: bool = True) -> dict:
     }  # fmt: skip
 
 
+def alphabetical(name: str) -> str:
+    return unicodedata.normalize("NFKD", name.casefold())
+
+
 def sorted_names() -> dict[str, str]:
     """The names for lists on the pages, from A to Z with "other" at the end."""
     def order(item: tuple[str, str]) -> tuple:
-        return item[0] == "other", unicodedata.normalize("NFKD", item[1].casefold())
+        return item[0] == "other", alphabetical(item[1])
 
-    return dict(sorted(r.GENRE_NAMES.items(), key=order))
+    return dict(sorted(((k, word(n)) for k, n in r.GENRE_NAMES.items()), key=order))
 
 
 def new_key(name: str) -> str:

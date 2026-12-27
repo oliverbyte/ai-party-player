@@ -211,7 +211,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Private Feier (Hochzeit, Geburtstag, Silvester) mit mehreren Generationen: Partyklassiker und Lieblingssongs des eingestellten Landes zum Tanzen und Mitsingen, kein reines Club- oder Festivalset.",
+      "text": "Private party (wedding, birthday, New Year’s Eve) with several generations: party classics and favourites of the chosen country to dance and sing along to, not a pure club or festival set.",
       "wishes": false
     }
   },
@@ -219,7 +219,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Zum Anfang der Party moderne Gute-Laune-Songs der letzten Jahre spielen. Es soll frisch klingen, nicht nach der immer gleichen klassischen Party. Klassiker kommen später.",
+      "text": "At the start of the party play modern feel-good songs of the last few years. It should sound fresh, not like the same old party. Classics come later.",
       "wishes": false
     }
   },
@@ -227,7 +227,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Hauptziel ist es, möglichst lange möglichst viele Leute auf der Tanzfläche zu halten.",
+      "text": "The main goal is to keep as many people as possible on the dance floor for as long as possible.",
       "wishes": false
     }
   },
@@ -235,7 +235,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Der Abend baut sich auf: beim Ankommen und Essen zurückhaltend, dann Aufwärmen, dann volle Tanzfläche, zum Schluss Ausklang. Entscheide live nach Stimmung, Wünschen und Anlass, nicht nach festen Uhrzeiten.",
+      "text": "The evening builds up: restrained while guests arrive and eat, then warming up, then a full dance floor, and winding down at the end. Decide live by mood, wishes and occasion, not by fixed times.",
       "wishes": false
     }
   },
@@ -243,7 +243,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Die größten Hits nicht zu früh verspielen, sondern für die volle Tanzfläche und die letzte Stunde aufheben.",
+      "text": "Do not use up the biggest hits too early, save them for the full dance floor and the last hour.",
       "wishes": false
     }
   },
@@ -251,7 +251,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Auf der Tanzfläche Songs mit einfachem, bekanntem Refrain bevorzugen, den alle sofort mitsingen können.",
+      "text": "On the dance floor prefer songs with a simple, familiar refrain that everybody can sing along to at once.",
       "wishes": false
     }
   },
@@ -259,7 +259,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Zwischen den Generationen abwechseln. Ältere Gäste schon früh am Abend bedienen und nicht bis Mitternacht warten lassen.",
+      "text": "Alternate between the generations. Play something for older guests early in the evening instead of making them wait until midnight.",
       "wishes": false
     }
   },
@@ -267,7 +267,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Geburtstag: Viel Musik aus der Jugend des Geburtstagskindes spielen, also aus der Zeit, als es 16 bis 25 war.",
+      "text": "Birthday: play a lot of music from the youth of the person whose birthday it is, the time when they were 16 to 25.",
       "wishes": false
     }
   },
@@ -275,7 +275,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Hochzeit: Nach dem Eröffnungstanz Songs spielen, die alle Generationen auf die Tanzfläche holen. Später gern auch Paartänze und Hits in der Landessprache zum Mitsingen.",
+      "text": "Wedding: after the first dance play songs that bring all generations to the dance floor. Later also couple dances and hits to sing along to in the language of the country.",
       "wishes": false
     }
   },
@@ -283,7 +283,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Silvester: Kurz vor Mitternacht die großen Hits, zum Jahreswechsel Neujahrslieder und Hymnen, danach Partyhits.",
+      "text": "New Year’s Eve: the big hits shortly before midnight, New Year songs and anthems at the turn of the year, party hits after that.",
       "wishes": false
     }
   },
@@ -291,7 +291,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Energie in Wellen: Nach mehreren energiereichen Blöcken folgt ein ruhigerer zum Durchatmen, danach geht es höher hinaus als zuvor.",
+      "text": "Energy in waves: after several energetic blocks comes a calmer one to catch your breath, then it goes higher than before.",
       "wishes": false
     }
   },
@@ -299,7 +299,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Genrewechsel abfedern: Der erste Song eines neuen Blocks ist sehr bekannt und passt noch zur Stimmung davor.",
+      "text": "Soften changes of genre: the first song of a new block is very well known and still suits the mood before it.",
       "wishes": false
     }
   },
@@ -307,7 +307,7 @@
     "kind": "text",
     "on": true,
     "params": {
-      "text": "Was gut ankommt, bald wieder aufgreifen: Genres mit vielen Stimmen kehren nach einer Pause öfter zurück.",
+      "text": "Return soon to what goes down well: genres with many votes come back more often after a break.",
       "wishes": false
     }
   }

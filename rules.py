@@ -12,6 +12,7 @@ from itertools import groupby
 from collections.abc import Callable
 from pathlib import Path
 
+from lang import T, original, tell
 from music import ROOT, UserError
 
 RULES_FILE = ROOT / "rules.json"
@@ -22,11 +23,11 @@ GENRE_NAMES = {
     "edm": "EDM", "dnb": "Drum & Bass",
     "latin": "Latin & Reggaeton", "reggae": "Reggae & Dancehall", "rock": "Rock",
     "indie": "Indie & Alternative", "punk": "Punk & Ska", "metal": "Metal",
-    "ndw": "Neue Deutsche Welle", "schlager": "Schlager", "discofox": "Discofox", "ballermann": "Ballermann & Karneval", "folk": "Volksmusik & Wiesn",
-    "country": "Country", "world": "Balkan & Weltmusik", "swing": "Swing & Rock’n’Roll",
-    "ballroom": "Walzer & Standardtänze", "ballad": "Balladen & Kuschelrock",
-    "easy": "Easy Listening & Lounge", "dinner": "Jazz & Dinner", "classic": "Klassik",
-    "film": "Musical & Filmmusik", "kids": "Kinderdisco", "other": "Sonstiges",
+    "ndw": "Neue Deutsche Welle", "schlager": "Schlager", "discofox": "Discofox", "ballermann": "Ballermann & Carnival", "folk": "Volksmusik & Oktoberfest",
+    "country": "Country", "world": "Balkan & World", "swing": "Swing & Rock’n’Roll",
+    "ballroom": "Waltz & Ballroom", "ballad": "Ballads & Soft Rock",
+    "easy": "Easy Listening & Lounge", "dinner": "Jazz & Dinner", "classic": "Classical",
+    "film": "Musicals & Film", "kids": "Kids’ Disco", "other": "Other",
 }  # fmt: skip
 GENRES = {
     "pop": "Pop of any decade and in any language: synth pop, Italo disco, Deutschpop, boy and girl groups, radio hits",
@@ -94,66 +95,66 @@ DANCE_TEMPO = {"discofox": (108, 138)}
 LEGACY = {"pop80s": "pop", "pop90s": "pop", "oldies": "swing", "german": "pop"}
 # When a song was first released, a property of its own next to the genre. "" = the Auto-DJ decides
 DECADES = {
-    "": "Automatisch", "1950": "50er", "1960": "60er", "1970": "70er", "1980": "80er",
-    "1990": "90er", "2000": "2000er", "2010": "2010er", "2020": "2020er",
+    "": "Automatic", "1950": "50s", "1960": "60s", "1970": "70s", "1980": "80s",
+    "1990": "90s", "2000": "2000s", "2010": "2010s", "2020": "2020s",
 }  # fmt: skip
 # What the lyrics are sung in: name, and what it means for the model. "" = any
 LANGUAGES = {
-    "": ("Automatisch", ""),
-    "de": ("Deutsch", "in German"),
-    "en": ("Englisch", "in English"),
+    "": ("Automatic", ""),
+    "de": ("German", "in German"),
+    "en": ("English", "in English"),
     "int": ("International", "neither in German nor in English, but for example in Spanish, Italian or French"),
 }
 LANGUAGE_NAMES = {
-    "de": "Deutsch", "en": "Englisch", "es": "Spanisch", "fr": "Französisch", "it": "Italienisch",
-    "pt": "Portugiesisch", "nl": "Niederländisch", "tr": "Türkisch", "pl": "Polnisch",
-    "ru": "Russisch", "sv": "Schwedisch", "da": "Dänisch", "el": "Griechisch", "ko": "Koreanisch",
-    "ja": "Japanisch", "la": "Latein", "ar": "Arabisch", "ro": "Rumänisch", "hr": "Kroatisch",
-    "sr": "Serbisch", "none": "Instrumental",
+    "de": "German", "en": "English", "es": "Spanish", "fr": "French", "it": "Italian",
+    "pt": "Portuguese", "nl": "Dutch", "tr": "Turkish", "pl": "Polish",
+    "ru": "Russian", "sv": "Swedish", "da": "Danish", "el": "Greek", "ko": "Korean",
+    "ja": "Japanese", "la": "Latin", "ar": "Arabic", "ro": "Romanian", "hr": "Croatian",
+    "sr": "Serbian", "none": "Instrumental",
 }  # fmt: skip
 GERMAN_SPEAKING = {"DE", "AT", "CH"}
 COUNTRIES = {
-    "DE": ("Deutschland", "Germany"),
-    "AT": ("Österreich", "Austria"),
-    "CH": ("Schweiz", "Switzerland"),
-    "BE": ("Belgien", "Belgium"),
-    "BR": ("Brasilien", "Brazil"),
-    "DK": ("Dänemark", "Denmark"),
-    "FI": ("Finnland", "Finland"),
-    "FR": ("Frankreich", "France"),
-    "GR": ("Griechenland", "Greece"),
-    "GB": ("Großbritannien", "the United Kingdom"),
-    "IE": ("Irland", "Ireland"),
-    "IT": ("Italien", "Italy"),
-    "HR": ("Kroatien", "Croatia"),
-    "LU": ("Luxemburg", "Luxembourg"),
-    "NL": ("Niederlande", "the Netherlands"),
-    "NO": ("Norwegen", "Norway"),
-    "PL": ("Polen", "Poland"),
+    "DE": ("Germany", "Germany"),
+    "AT": ("Austria", "Austria"),
+    "CH": ("Switzerland", "Switzerland"),
+    "BE": ("Belgium", "Belgium"),
+    "BR": ("Brazil", "Brazil"),
+    "DK": ("Denmark", "Denmark"),
+    "FI": ("Finland", "Finland"),
+    "FR": ("France", "France"),
+    "GR": ("Greece", "Greece"),
+    "GB": ("United Kingdom", "the United Kingdom"),
+    "IE": ("Ireland", "Ireland"),
+    "IT": ("Italy", "Italy"),
+    "HR": ("Croatia", "Croatia"),
+    "LU": ("Luxembourg", "Luxembourg"),
+    "NL": ("Netherlands", "the Netherlands"),
+    "NO": ("Norway", "Norway"),
+    "PL": ("Poland", "Poland"),
     "PT": ("Portugal", "Portugal"),
-    "RO": ("Rumänien", "Romania"),
-    "SE": ("Schweden", "Sweden"),
-    "ES": ("Spanien", "Spain"),
-    "CZ": ("Tschechien", "the Czech Republic"),
-    "TR": ("Türkei", "Turkey"),
-    "HU": ("Ungarn", "Hungary"),
+    "RO": ("Romania", "Romania"),
+    "SE": ("Sweden", "Sweden"),
+    "ES": ("Spain", "Spain"),
+    "CZ": ("Czech Republic", "the Czech Republic"),
+    "TR": ("Turkey", "Turkey"),
+    "HU": ("Hungary", "Hungary"),
     "US": ("USA", "the United States"),
 }
 # Three genres mean something else in every country: name and description for the model.
 LOCAL = {
     "DE": {
         "schlager": ("Schlager", "Classic and modern Schlager, Discofox, for example Helene Fischer or Roland Kaiser"),
-        "ballermann": ("Ballermann & Karneval", "Ballermann, Malle hits, carnival and Kölsch hits, silly and quirky party Schlager"),
-        "folk": ("Volksmusik & Wiesn", "Volksmusik, brass band and Oktoberfest songs"),
+        "ballermann": ("Ballermann & Carnival", "Ballermann, Malle hits, carnival and Kölsch hits, silly and quirky party Schlager"),
+        "folk": ("Volksmusik & Oktoberfest", "Volksmusik, brass band and Oktoberfest songs"),
     },
     "AT": {
         "schlager": ("Schlager", "Schlager and Volks-Rock'n'Roll, for example Andreas Gabalier or Helene Fischer"),
-        "folk": ("Volksmusik", "Traditional Austrian Volksmusik, brass band and Oktoberfest songs"),
+        "folk": ("Austrian Volksmusik", "Traditional Austrian Volksmusik, brass band and Oktoberfest songs"),
         "ballermann": ("Après-Ski", "Après-ski and Ballermann hits, silly and quirky party Schlager"),
     },
     "CH": {
         "schlager": ("Schlager", "Schlager popular in Switzerland, for example Beatrice Egli or DJ Ötzi"),
-        "folk": ("Volksmusik & Ländler", "Swiss Volksmusik, Ländler and yodelling"),
+        "folk": ("Swiss Volksmusik & Ländler", "Swiss Volksmusik, Ländler and yodelling"),
         "ballermann": ("Après-Ski", "Après-ski and Ballermann hits, silly and quirky party Schlager"),
     },
 }  # fmt: skip
@@ -163,9 +164,9 @@ def set_country(code: str):
     """Give the genres the names and meanings they have in the country of the party."""
     name, english = COUNTRIES[code]
     local = LOCAL.get(code) or {
-        "folk": ("Folklore", f"Traditional folk music from {english}"),
-        "schlager": ("Volkstümliche Tanzhits", f"Folk-pop songs people in {english} dance and sing to at family parties"),
-        "ballermann": ("Schräge Partyhits", f"Silly, quirky novelty and party hits popular in {english}"),
+        "folk": ("Folk Music", f"Traditional folk music from {english}"),
+        "schlager": ("Folk-Pop Dance Hits", f"Folk-pop songs people in {english} dance and sing to at family parties"),
+        "ballermann": ("Quirky Party Hits", f"Silly, quirky novelty and party hits popular in {english}"),
     }  # fmt: skip
     for genre, (label, about) in local.items():
         GENRE_NAMES[genre], GENRES[genre] = label, about
@@ -223,26 +224,26 @@ COUPLES_ABROAD = (
 
 # The host sets the phase live. key: name, what it means for the model, its genres (none = all)
 PHASES = {
-    "": ("Automatisch", "", []),
-    "arrival": ("Ankunft der Gäste", "Guests arrive and chat. Modern, relaxed feel-good songs in the background.", ["easy", "pop", "soul", "rnb", "latin", "disco", "house", "indie"]),
-    "ceremony": ("Zeremonie", "A wedding ceremony or another solemn moment. Touching, festive, quiet pieces.", ["classic", "ballad", "easy", "film"]),
-    "reception": ("Sektempfang", "Drinks and congratulations, standing and chatting. Light, stylish, good-humoured.", ["easy", "dinner", "soul", "swing", "latin", "pop"]),
-    "coffee": ("Kaffee & Kuchen", "Coffee and cake in the afternoon. Light, friendly music that allows conversation.", ["easy", "dinner", "swing", "soul", "pop"]),
-    "dinner": ("Essen", "Dinner. Restrained music that allows conversation, nobody dances.", ["dinner", "easy", "soul", "classic"]),
-    "programme": ("Reden & Programm", "Speeches, games and performances. Very quiet, unobtrusive music in the breaks, best without vocals.", ["dinner", "easy", "classic"]),
-    "entrance": ("Einzug & Torte", "A grand entrance, the cake or the opening of the buffet. Uplifting, festive songs everyone recognises.", ["pop", "soul", "disco", "film", "rock"]),
-    "kids": ("Kinderdisco", "The children dance. Well-known children's songs, songs with movements and clean, happy pop.", ["kids", "film", "pop", "disco"]),
-    "honour": ("Ehrentanz", "The dance of honour or first dance. Romantic, well-known songs for a slow dance or waltz.", ["ballad", "ballroom", "easy", "pop", "soul"]),
-    "warmup": ("Aufwärmen", "The dance floor opens. Modern feel-good songs that everyone knows, moderate tempo.", ["pop", "discofox", "ndw", "disco", "soul", "latin", "house", "rnb", "swing", "reggae"]),
-    "couples": ("Paartanz", COUPLES, ["discofox", "schlager"]),
+    "": ("Automatic", "", []),
+    "arrival": ("Guests arriving", "Guests arrive and chat. Modern, relaxed feel-good songs in the background.", ["easy", "pop", "soul", "rnb", "latin", "disco", "house", "indie"]),
+    "ceremony": ("Ceremony", "A wedding ceremony or another solemn moment. Touching, festive, quiet pieces.", ["classic", "ballad", "easy", "film"]),
+    "reception": ("Drinks reception", "Drinks and congratulations, standing and chatting. Light, stylish, good-humoured.", ["easy", "dinner", "soul", "swing", "latin", "pop"]),
+    "coffee": ("Coffee & cake", "Coffee and cake in the afternoon. Light, friendly music that allows conversation.", ["easy", "dinner", "swing", "soul", "pop"]),
+    "dinner": ("Dinner", "Dinner. Restrained music that allows conversation, nobody dances.", ["dinner", "easy", "soul", "classic"]),
+    "programme": ("Speeches & programme", "Speeches, games and performances. Very quiet, unobtrusive music in the breaks, best without vocals.", ["dinner", "easy", "classic"]),
+    "entrance": ("Entrance & cake", "A grand entrance, the cake or the opening of the buffet. Uplifting, festive songs everyone recognises.", ["pop", "soul", "disco", "film", "rock"]),
+    "kids": ("Kids’ Disco", "The children dance. Well-known children's songs, songs with movements and clean, happy pop.", ["kids", "film", "pop", "disco"]),
+    "honour": ("Dance of honour", "The dance of honour or first dance. Romantic, well-known songs for a slow dance or waltz.", ["ballad", "ballroom", "easy", "pop", "soul"]),
+    "warmup": ("Warm-up", "The dance floor opens. Modern feel-good songs that everyone knows, moderate tempo.", ["pop", "discofox", "ndw", "disco", "soul", "latin", "house", "rnb", "swing", "reggae"]),
+    "couples": ("Couples dancing", COUPLES, ["discofox", "schlager"]),
     "party": ("Party 100 %", "Peak time. Full energy, the biggest hits, everybody dances and sings along.", [g for g in GENRE_NAMES if g not in CALM | {"kids"}]),
-    "singalong": ("Mitsingen", "Everybody sings along. Only anthems whose refrain all guests know by heart.", ["pop", "ndw", "rock", "schlager", "ballermann", "disco", "folk", "film"]),
-    "slow": ("Engtanz", "Slow dancing. Romantic ballads everyone knows.", ["ballad", "soul", "rnb"]),
-    "moment": ("Großer Moment", "A shared highlight such as midnight, the turn of the year or congratulations. Anthems to hug and sing along to that suit the occasion.", ["pop", "disco", "rock", "ballroom"]),
-    "breather": ("Verschnaufpause", "A short break for the dancers. Calmer, well-known songs with a good mood.", ["easy", "soul", "rnb", "pop", "reggae", "indie"]),
-    "night": ("Späte Stunde", "Late at night with those who are still up. Wild, quirky, loud, anything that makes them freak out.", ["ballermann", "techno", "edm", "dnb", "eurodance", "metal", "punk", "rock", "schlager", "ndw", "hiphop"]),
-    "last": ("Rausschmeißer", "The last songs of the night. Emotional sing-along classics and well-known closing songs.", ["rock", "schlager", "pop", "disco", "ballad"]),
-    "outro": ("Ausklang", "The dancing is over, guests say goodbye and tidy up. Calm, warm, relaxed songs.", ["easy", "ballad", "soul", "indie", "dinner"]),
+    "singalong": ("Sing-along", "Everybody sings along. Only anthems whose refrain all guests know by heart.", ["pop", "ndw", "rock", "schlager", "ballermann", "disco", "folk", "film"]),
+    "slow": ("Slow dancing", "Slow dancing. Romantic ballads everyone knows.", ["ballad", "soul", "rnb"]),
+    "moment": ("Big moment", "A shared highlight such as midnight, the turn of the year or congratulations. Anthems to hug and sing along to that suit the occasion.", ["pop", "disco", "rock", "ballroom"]),
+    "breather": ("Breather", "A short break for the dancers. Calmer, well-known songs with a good mood.", ["easy", "soul", "rnb", "pop", "reggae", "indie"]),
+    "night": ("Late at night", "Late at night with those who are still up. Wild, quirky, loud, anything that makes them freak out.", ["ballermann", "techno", "edm", "dnb", "eurodance", "metal", "punk", "rock", "schlager", "ndw", "hiphop"]),
+    "last": ("Last songs", "The last songs of the night. Emotional sing-along classics and well-known closing songs.", ["rock", "schlager", "pop", "disco", "ballad"]),
+    "outro": ("Winding down", "The dancing is over, guests say goodbye and tidy up. Calm, warm, relaxed songs.", ["easy", "ballad", "soul", "indie", "dinner"]),
 }  # fmt: skip
 NOT_DANCED = {"dinner", "easy", "classic", "other"}  # not offered when guests say what they dance to
 QUIET_PHASES = {
@@ -258,19 +259,19 @@ GENRE_ERAS = {
 REMAKES = {"house", "edm", "techno", "eurodance", "dnb"}  # where old hits come back as new dance tracks
 SAD_PHASES = {"ceremony", "honour", "slow", "outro"}  # touching songs are welcome here
 OCCASIONS = [
-    "Hochzeit", "Polterabend", "Junggesellenabschied", "Verlobung", "Hochzeitstag", "Geburtstag", "Kindergeburtstag",
-    "Silvesterparty", "Halloween", "Gartenparty",
-    "Sommerfest", "Firmenfeier", "Weihnachtsfeier", "Karneval", "Abschlussfeier", "Einweihung",
-    "Vereinsfest", "Einfach so",
+    "Wedding", "Wedding eve party", "Stag or hen party", "Engagement", "Wedding anniversary", "Birthday", "Children’s birthday",
+    "New Year’s Eve party", "Halloween", "Garden party",
+    "Summer party", "Company party", "Christmas party", "Carnival", "Graduation party", "Housewarming",
+    "Club party", "Just because",
 ]  # fmt: skip
 
 GROUPS = {
-    "limit": ("Grenzen", "Gelten immer. Die Reihenfolge spielt hier keine Rolle."),
-    "genre": ("Welches Genre kommt als Nächstes?", "Die oberste Regel entscheidet. Nur bei Gleichstand zählt die nächste."),
-    "song": ("Welche Songs kommen in den Block?", "Die oberste Regel entscheidet. Wünsche gehen immer vor Vorschlägen des Auto-DJ."),
-    "order": ("In welcher Reihenfolge laufen sie im Block?", "Die oberste Regel entscheidet. Nur bei Gleichstand zählt die nächste."),
-    "version": ("Welche Version eines Songs?", "Gelten immer. Die Reihenfolge spielt hier keine Rolle."),
-    "text": ("Eigene Regeln", "In deinen Worten. Das Sprachmodell beachtet sie bei Vorschlägen, und bei der Genrewahl des Auto-DJ, auf Wunsch auch bei der Prüfung von Wünschen. Weiter oben ist wichtiger."),
+    "limit": ("Limits", "They always apply. The order does not matter here."),
+    "genre": ("Which genre comes next?", "The topmost rule decides. The next one only counts in a tie."),
+    "song": ("Which songs get into the block?", "The topmost rule decides. Wishes always go before suggestions of the Auto-DJ."),
+    "order": ("In which order do they play in the block?", "The topmost rule decides. The next one only counts in a tie."),
+    "version": ("Which version of a song?", "They always apply. The order does not matter here."),
+    "text": ("Your own rules", "In your own words. The language model follows them for suggestions and when the Auto-DJ chooses a genre, and if you like also when it checks wishes. What is higher up matters more."),
 }  # fmt: skip
 
 
@@ -288,45 +289,45 @@ FAR_RIGHT = [
 
 # kind: group, title, explanation, parameters, whether it may appear more than once
 KINDS = {
-    "block_max": ("limit", "Höchstens so viele Songs pro Genre", "Danach wechselt das Genre automatisch.", {"n": number("Songs", 4, 1, 20)}, False),
-    "block_min": ("limit", "Mindestens so viele Songs pro Genre", "Fehlen Wünsche, füllt der Auto-DJ den Block bis zu dieser Zahl auf, auch wenn andere Genres warten.", {"n": number("Songs", 4, 1, 20)}, False),
-    "no_same_genre": ("limit", "Nie zwei Blöcke desselben Genres hintereinander", "Nach einem Block kommt immer ein anderes Genre. Ausnahme: Es ist kein einziges anderes Lied verfügbar, dann läuft lieber Musik als Stille.", {}, False),
-    "one_artist": ("limit", "Kein Interpret zweimal im selben Block", "Auch als Gast in einem anderen Song. Weitere Wünsche dieses Interpreten kommen im nächsten Block des Genres. Nur Songs, die du als DJ selbst einsortierst, sind ausgenommen.", {}, False),
-    "no_repeat": ("limit", "Kein Titel zweimal", "Ein Wunsch wird abgelehnt, wenn der Titel in dieser Zeit schon lief, auch in anderer Version oder von anderen Interpreten. Der Auto-DJ wiederholt am selben Abend nie.", {"hours": number("Stunden", 12, 1, 12)}, False),
-    "late": ("limit", "Später am Abend härter", "Diese Genres laufen nur in diesem Zeitfenster, Wünsche dafür warten bis dahin. Im Fenster streut der Auto-DJ ab und zu einen solchen Block ein, wechselt dabei zwischen den Genres ab und sucht dafür bewusst schrägere und härtere Songs aus.", {"from": {"type": "time", "label": "ab", "default": "00:00"}, "to": {"type": "time", "label": "bis", "default": "06:00"}, "genres": {"type": "genres", "label": "Genres", "default": ["techno", "metal", "ballermann"]}, "every": number("Jeder wievielte Block", 3, 1, 10)}, False),
-    "same_crowd": ("limit", "Passt zu denen, die gerade tanzen", "Das nächste Genre muss dem Publikum gefallen, das gerade auf der Tanzfläche ist: Schlager folgt auf deutschen Pop, Disco oder Swing, aber nie auf Rock oder Metal. Passt ein Wunsch nicht, spielt der Auto-DJ zuerst ein Genre als Überleitung. Ruhige Genres wie Balladen sind ausgenommen, ebenso Genres, die du als DJ selbst wählst.", {}, False),
-    "phase_waits": ("limit", "Wünsche warten auf die passende Phase", "Beim Essen läuft kein Techno: Passt das Genre eines Wunsches nicht zur Phase, die du im DJ-Pult eingestellt hast, wartet er. Bei „Automatisch“ wartet nichts.", {}, False),
-    "guest_max": ("limit", "Offene Wünsche pro Gast", "Mehr Wünsche gehen erst, wenn einer gespielt wurde.", {"n": number("Wünsche", 3, 1, 50)}, False),
-    "guest_wait": ("limit", "Wartezeit zwischen zwei Wünschen", "Gilt für jeden Gast einzeln. Abstimmen geht immer.", {"minutes": number("Minuten", 5, 1, 120)}, False),
-    "vote_out": ("limit", "Abgewählte Songs fliegen raus", "Hat ein Vorschlag des Auto-DJ so viele Stimmen mehr gegen sich als für sich, wird er ersetzt und kommt heute nicht wieder als Vorschlag. Wünsche von Gästen rutschen durch Gegenstimmen nur nach hinten. Songs, die du als DJ selbst einsortiert hast, bleiben.", {"n": number("Gegenstimmen", 2, 1, 50)}, False),
-    "era_mix": ("limit", "Musik aus allen Zeiten mischen", "Auch wer in den 80ern geboren ist, will nicht nur Musik aus der eigenen Jugend. Der Auto-DJ zählt mit, aus welchen Jahrzehnten zuletzt Songs liefen, und sucht dann gezielt in denen, die zu kurz kamen. Der Rest neben der eigenen Zeit der Gäste verteilt sich auf neuere und ältere Hits. Beim Ankommen und Aufwärmen gibt es mehr Neues. Stellst du ein Jahrzehnt ein, gilt das.", {"own": number("Prozent aus der Jugend der Gäste", 40, 0, 100)}, False),
-    "guest_taste": ("limit", "Passt zu den Jahrgängen der Gäste", "Der Auto-DJ spielt Songs, die mindestens ein Drittel der Gäste aus Kindheit, Jugend oder später kennt, dazu zeitlose Hits, die heute noch viel gehört werden. Songs aus der Jugend der Gäste haben Vorrang, außer „Musik aus allen Zeiten mischen“ ist an. Kommen neue Gäste dazu, passt sich das sofort an. Walzer, Swing und Volksmusik wählt er nur, wenn genug ältere Gäste da sind oder jemand das Genre mag. Das Sprachmodell prüft außerdem jeden Song: Passt er zu diesen Jahrgängen in der eingestellten Phase? Wünsche von Gästen sind immer erlaubt, ein im DJ-Pult gewähltes Jahrzehnt geht vor.", {}, False),
-    "no_sad": ("limit", "Keine traurigen Songs", "Der Auto-DJ meidet traurige und melancholische Songs, auch wenn es große Hits sind. Ausgenommen sind Balladen-Blöcke und die Phasen Zeremonie, Ehrentanz, Engtanz und Ausklang. Die Stimmung schätzt das Sprachmodell anhand des Songtexts. Wünsche von Gästen sind immer erlaubt.", {}, False),
-    "block_words": ("limit", "Gesperrte Interpreten und Wörter", "Songs mit diesen Interpreten oder Wörtern im Titel sind für Gäste und Auto-DJ gesperrt.", {"words": {"type": "words", "label": "Durch Komma getrennt", "default": []}}, True),
-    "party_only": ("limit", "Zur Party nur echte Partysongs", "In den Partyphasen, auch bei „Automatisch“, schlägt der Auto-DJ nur Songs vor, die in öffentlichen Party-Playlists bei Deezer stehen. Für Ankunft, Essen, Ehrentanz und andere ruhige Phasen gilt das nicht, ebenso wenig für Kinderdisco, Wünsche der Gäste und besondere Genres wie Country oder Walzer, die in Party-Playlists kaum vorkommen.", {"n": number("Mindestens in so vielen Playlists", 1, 1, 50)}, False),
-    "no_far_right": ("limit", "Keine rechten Interpreten", "Songs dieser Interpreten sind für Gäste und Auto-DJ gesperrt, auch als Gast in einem anderen Song. Die Liste kannst du ändern und ergänzen.", {"artists": {"type": "words", "label": "Durch Komma getrennt", "default": FAR_RIGHT}}, False),
-    "block_genres": ("limit", "Gesperrte Genres", "Diese Genres laufen gar nicht.", {"genres": {"type": "genres", "label": "Genres", "default": []}}, True),
-    "explicit": ("limit", "Explizite Titel sperren", "Ohne Uhrzeit den ganzen Abend, sonst nur bis zu dieser Uhrzeit. Ab 6 Uhr früh gilt die Sperre wieder.", {"from": {"type": "time?", "label": "erlaubt ab", "default": ""}}, False),
-    "genre_related": ("genre", "Kein ähnliches Genre hintereinander", "Sonst bleibt zu lange dieselbe Gruppe auf der Tanzfläche. Nach Rock kommt also nie direkt Metal, Indie oder Punk, nach House kein Techno oder EDM, nach Disco kein Soul, nach Schlager kein Ballermann. Wünsche dafür warten, bis ein anderes Genre dazwischen lief. In ruhigen Phasen wie dem Essen wird nur nach Möglichkeit gewechselt. Ein Genre, das du als DJ selbst wählst, ist ausgenommen.", {}, False),
-    "genre_smooth": ("genre", "Kein krasser Bruch", "Meidet Wechsel, die die Tanzfläche leeren, zum Beispiel von Schlager zu Hip-Hop, von R&B zu Techno oder von Dinner zu Ballermann.", {}, False),
-    "genre_votes": ("genre", "Meiste Stimmen", "Zählt die Stimmen der Wünsche, die in den nächsten Block passen würden. So gewinnt kein Genre nur durch viele Einzelwünsche.", {}, False),
-    "genre_dance": ("genre", "Dazu tanzen die meisten Gäste", "Zählt, wie viele Gäste das Genre bei der Anmeldung angekreuzt haben. Wählt der Auto-DJ ohne Wünsche, nimmt er nur Genres, zu denen jemand tanzt, und achtet unter ihnen auf Abwechslung. In ruhigen Phasen wie dem Essen zählt das nicht.", {}, False),
-    "genre_oldest": ("genre", "Am längsten gewartet", "Das Genre mit dem ältesten offenen Wunsch.", {}, False),
-    "genre_mood": ("genre", "Passt zu Anlass, Uhrzeit und Gästen", "Ohne passende Wünsche wählt der Auto-DJ live per Sprachmodell, ohne festen Zeitplan. Es kennt Anlass, Uhrzeit, die Jahrgänge der Gäste, die letzten Songs, die Stimmen des Abends und deine eigenen Regeln. Regeln darüber engen seine Auswahl ein.", {}, False),
-    "genre_rest": ("genre", "Am längsten nicht gespielt", "Das Genre, dessen letzter Block am weitesten zurückliegt.", {}, False),
-    "song_votes": ("song", "Meiste Stimmen", "Die Wünsche mit den meisten Stimmen kommen in den Block, der Rest wartet auf den nächsten Block dieses Genres.", {}, False),
-    "song_fair": ("song", "Wer noch nicht dran war", "Wünsche von Gästen, von denen heute weniger Songs liefen.", {}, False),
-    "song_known": ("song", "Party-Hits zuerst", "Der Auto-DJ nimmt lieber Songs, die auf Partys wirklich beliebt sind, als reine Radio-Hits. Maßstab ist, in wie vielen öffentlichen Party-Playlists bei Deezer ein Song vorkommt, dazu ein wenig die Beliebtheit bei Deezer insgesamt. Für Ehrentanz, ruhige Phasen und Kinderdisco zählen eigene Playlists. Bei Wünschen zählt die Regel nur, wenn mehr offen sind, als in den Block passen.", {}, False),
-    "song_oldest": ("song", "Am längsten gewartet", "Der ältere Wunsch zuerst.", {}, False),
-    "order_modern": ("order", "Von älter zu moderner", "Die Songs eines Blocks laufen nach Jahrzehnt: Nach einem neueren Song kommt kein älterer mehr. Ein älterer Wunsch wartet auf den nächsten Block des Genres. Steht die Regel ganz oben, steigt das Tempo nur noch innerhalb eines Jahrzehnts, sonst zählt sie nur bei Gleichstand.", {}, False),
-    "order_tempo": ("order", "Tempo steigt", "Vom langsamsten zum schnellsten Song. Ein neuer Wunsch, der langsamer ist als der laufende Song, wartet auf den nächsten Block des Genres. Das Tempo stammt von Deezer, sonst misst es die App aus der Hörprobe.", {}, False),
-    "order_votes": ("order", "Meiste Stimmen zuerst", "Der beliebteste Song läuft im Block zuerst.", {}, False),
-    "order_oldest": ("order", "Zuerst gewünscht, zuerst gespielt", "Vorschläge des Auto-DJ kommen danach.", {}, False),
-    "version_remake": ("version", "Alte Hits im neuen Dance-Gewand", "In Dance & House, EDM, Techno, Eurodance und Drum & Bass sucht der Auto-DJ für etwa die Hälfte der Songs flotte Neuauflagen von Hits, die die Gäste aus ihrer Jugend kennen, zum Beispiel „I’m Good (Blue)“ von David Guetta. Dafür gilt „Original statt Cover“ hier nicht. Mit den Jahrgängen der Gäste ändern sich auch die Vorlagen.", {}, False),
-    "version_original": ("version", "Original statt Cover", "Der Auto-DJ spielt einen Titel immer vom Originalinterpreten, außer bei „Alte Hits im neuen Dance-Gewand“. Ob ein Song ein Cover ist, weiß das Sprachmodell. Gäste bekommen genau die Aufnahme, die sie sich wünschen.", {}, False),
-    "version_studio": ("version", "Live-Versionen meiden", "Der Auto-DJ nimmt keine Live-, Akustik- oder Unplugged-Aufnahmen. In der Suche stehen sie ganz unten, Gäste können sie aber bewusst wünschen.", {}, False),
-    "version_radio": ("version", "Radio Edit bevorzugen", "Gibt es einen Radio Edit oder eine Single-Version, läuft diese statt der Albumfassung, auch bei Wünschen. Radio-Mixe und Remixe von anderen zählen nicht als Radio Edit, der Auto-DJ meidet sie. Lange Fassungen und Extended Mixes stehen in der Suche unten.", {}, False),
-    "text": ("text", "Eigene Regel", "", {"text": {"type": "text", "label": "Regel", "default": ""}, "wishes": {"type": "flag", "label": "Auch Wünsche danach prüfen und notfalls ablehnen", "default": True}}, True),
+    "block_max": ("limit", "At most this many songs per genre", "Then the genre changes automatically.", {"n": number("Songs", 4, 1, 20)}, False),
+    "block_min": ("limit", "At least this many songs per genre", "If there are not enough wishes, the Auto-DJ fills up the block to this number, even if other genres are waiting.", {"n": number("Songs", 4, 1, 20)}, False),
+    "no_same_genre": ("limit", "Never two blocks of the same genre in a row", "A block is always followed by another genre. Exception: if there is not a single other song, music is better than silence.", {}, False),
+    "one_artist": ("limit", "No artist twice in the same block", "Not even as a guest on another song. Further wishes for this artist come in the next block of the genre. Only songs you place yourself as the DJ are exempt.", {}, False),
+    "no_repeat": ("limit", "No title twice", "A wish is refused if the title has already played within this time, also in another version or by other artists. The Auto-DJ never repeats a title on the same evening.", {"hours": number("Hours", 12, 1, 12)}, False),
+    "late": ("limit", "Harder later in the evening", "These genres only play in this time window, wishes for them wait until then. Within it the Auto-DJ mixes in such a block now and then, alternates between the genres and deliberately picks quirkier and harder songs.", {"from": {"type": "time", "label": "from", "default": "00:00"}, "to": {"type": "time", "label": "until", "default": "06:00"}, "genres": {"type": "genres", "label": "Genres", "default": ["techno", "metal", "ballermann"]}, "every": number("Every how many blocks", 3, 1, 10)}, False),
+    "same_crowd": ("limit", "Suits those who are dancing now", "The next genre has to please the people on the dance floor: Schlager follows German pop, disco or swing, but never rock or metal. If a wish does not fit, the Auto-DJ first plays a genre that leads over to it. Calm genres such as ballads are exempt, and so are genres you choose yourself as the DJ.", {}, False),
+    "phase_waits": ("limit", "Wishes wait for a suitable phase", "No techno during dinner: if the genre of a wish does not suit the phase set at the DJ desk, it waits. With “Automatic” nothing waits.", {}, False),
+    "guest_max": ("limit", "Open wishes per guest", "More wishes are only possible once one has been played.", {"n": number("Wishes", 3, 1, 50)}, False),
+    "guest_wait": ("limit", "Waiting time between two wishes", "Applies to each guest separately. Voting is always possible.", {"minutes": number("Minutes", 5, 1, 120)}, False),
+    "vote_out": ("limit", "Songs voted down are dropped", "If a suggestion of the Auto-DJ has this many more votes against it than for it, it is replaced and not suggested again today. Votes against wishes of guests only move them back. Songs you place yourself as the DJ stay.", {"n": number("Votes against", 2, 1, 50)}, False),
+    "era_mix": ("limit", "Mix music from all times", "Even those born in the 80s do not only want music from their own youth. The Auto-DJ keeps count of the decades the last songs came from and then looks for those that came too short. Apart from the guests’ own time, the rest is spread over newer and older hits. While guests arrive and warm up there is more new music. If you set a decade, that counts.", {"own": number("Percent from the youth of the guests", 40, 0, 100)}, False),
+    "guest_taste": ("limit", "Suits the age of the guests", "The Auto-DJ plays songs that at least a third of the guests know from childhood, youth or later, and timeless hits that are still heard a lot today. Songs from the youth of the guests come first, unless “Mix music from all times” is on. When new guests join, this adapts at once. It only chooses waltz, swing and folk music if there are enough older guests or if somebody likes the genre. The language model also checks every song: does it suit these ages in the phase you set? Wishes of guests are always allowed, and a decade chosen at the DJ desk comes first.", {}, False),
+    "no_sad": ("limit", "No sad songs", "The Auto-DJ avoids sad and melancholic songs, even if they are big hits. Blocks of ballads and the phases ceremony, dance of honour, slow dancing and winding down are exempt. The language model judges the mood by the lyrics. Wishes of guests are always allowed.", {}, False),
+    "block_words": ("limit", "Blocked artists and words", "Songs by these artists or with these words in the title are blocked for guests and Auto-DJ.", {"words": {"type": "words", "label": "Separated by commas", "default": []}}, True),
+    "party_only": ("limit", "Only real party songs at the party", "In the party phases, also with “Automatic”, the Auto-DJ only suggests songs that are in public party playlists at Deezer. This does not apply to arrival, dinner, dance of honour and other calm phases, nor to the kids’ disco, wishes of guests and special genres such as country or waltz, which hardly appear in party playlists.", {"n": number("In at least this many playlists", 1, 1, 50)}, False),
+    "no_far_right": ("limit", "No far-right artists", "Songs by these artists are blocked for guests and Auto-DJ, also as a guest on another song. You can change and extend the list.", {"artists": {"type": "words", "label": "Separated by commas", "default": FAR_RIGHT}}, False),
+    "block_genres": ("limit", "Blocked genres", "These genres do not play at all.", {"genres": {"type": "genres", "label": "Genres", "default": []}}, True),
+    "explicit": ("limit", "Block explicit titles", "Without a time for the whole evening, otherwise only until that time. From 6 in the morning the block applies again.", {"from": {"type": "time?", "label": "allowed from", "default": ""}}, False),
+    "genre_related": ("genre", "No similar genres in a row", "Otherwise the same group stays on the dance floor for too long. So rock is never followed directly by metal, indie or punk, house not by techno or EDM, disco not by soul, Schlager not by Ballermann. Wishes for them wait until another genre has played in between. In calm phases such as dinner the genre only changes where possible. A genre you choose yourself as the DJ is exempt.", {}, False),
+    "genre_smooth": ("genre", "No harsh break", "Avoids changes that empty the dance floor, for example from Schlager to hip-hop, from R&B to techno or from dinner music to Ballermann.", {}, False),
+    "genre_votes": ("genre", "Most votes", "Counts the votes of the wishes that would fit into the next block. So no genre wins just because of many single wishes.", {}, False),
+    "genre_dance": ("genre", "Most guests dance to it", "Counts how many guests ticked the genre when they signed up. When the Auto-DJ chooses without wishes, it only takes genres somebody dances to and varies among them. In calm phases such as dinner this does not count.", {}, False),
+    "genre_oldest": ("genre", "Waiting the longest", "The genre with the oldest open wish.", {}, False),
+    "genre_mood": ("genre", "Suits occasion, time and guests", "Without suitable wishes the Auto-DJ chooses live with the language model, without a fixed schedule. It knows the occasion, the time, the age of the guests, the last songs, the votes of the evening and your own rules. Rules above this one narrow down its choice.", {}, False),
+    "genre_rest": ("genre", "Not played for the longest time", "The genre whose last block was the longest ago.", {}, False),
+    "song_votes": ("song", "Most votes", "The wishes with the most votes get into the block, the rest waits for the next block of this genre.", {}, False),
+    "song_fair": ("song", "Those whose turn has not come yet", "Wishes of guests who had fewer songs played today.", {}, False),
+    "song_known": ("song", "Party hits first", "The Auto-DJ prefers songs that are really popular at parties to mere radio hits. What counts is how many public party playlists at Deezer contain a song, and to a small extent its popularity at Deezer overall. The dance of honour, calm phases and the kids’ disco have playlists of their own. For wishes the rule only counts if there are more than fit into the block.", {}, False),
+    "song_oldest": ("song", "Waiting the longest", "The older wish first.", {}, False),
+    "order_modern": ("order", "From older to more modern", "The songs of a block play by decade: after a newer song no older one follows. An older wish waits for the next block of the genre. If the rule is at the top, the tempo only rises within a decade, otherwise it only counts in a tie.", {}, False),
+    "order_tempo": ("order", "Tempo rises", "From the slowest to the fastest song. A new wish that is slower than the running song waits for the next block of the genre. The tempo comes from Deezer, otherwise the app measures it from the preview.", {}, False),
+    "order_votes": ("order", "Most votes first", "The most popular song plays first in the block.", {}, False),
+    "order_oldest": ("order", "First wished, first played", "Suggestions of the Auto-DJ come after that.", {}, False),
+    "version_remake": ("version", "Old hits in a new dance version", "In Dance & House, EDM, techno, Eurodance and Drum & Bass the Auto-DJ looks for lively remakes of hits the guests know from their youth for about half of the songs, for example “I’m Good (Blue)” by David Guetta. “Original instead of cover” does not apply to them. As the ages of the guests change, so do the hits it starts from.", {}, False),
+    "version_original": ("version", "Original instead of cover", "The Auto-DJ always plays a title by the original artist, except with “Old hits in a new dance version”. The language model knows whether a song is a cover. Guests get exactly the recording they wish for.", {}, False),
+    "version_studio": ("version", "Avoid live versions", "The Auto-DJ takes no live, acoustic or unplugged recordings. In the search they are at the very bottom, but guests can choose them on purpose.", {}, False),
+    "version_radio": ("version", "Prefer the radio edit", "If there is a radio edit or a single version, it plays instead of the album version, also for wishes. Radio mixes and remixes by others do not count as a radio edit, and the Auto-DJ avoids them. Long versions and extended mixes are at the bottom of the search.", {}, False),
+    "text": ("text", "Your own rule", "", {"text": {"type": "text", "label": "Rule", "default": ""}, "wishes": {"type": "flag", "label": "Also check wishes against it and refuse them if need be", "default": True}}, True),
 }  # fmt: skip
 
 
@@ -347,7 +348,7 @@ def _check_param(spec: dict, value):
     kind = spec["type"]
     if kind == "number":
         if type(value) is not int:
-            raise UserError(f"„{spec['label']}“ braucht eine Zahl")
+            raise UserError("“{field}” needs a number", field=T(spec["label"]))
         return max(spec["min"], min(spec["max"], value))
     if kind in ("time", "time?"):
         if kind == "time?" and value in ("", None):
@@ -355,21 +356,21 @@ def _check_param(spec: dict, value):
         try:
             at = minutes(value)
         except (ValueError, AttributeError):
-            raise UserError(f"„{spec['label']}“ braucht eine Uhrzeit wie 22:00") from None
+            raise UserError("“{field}” needs a time such as 22:00", field=T(spec["label"])) from None
         return f"{at // 60:02}:{at % 60:02}"
     if kind == "flag":
         return value is True
     if kind == "text":
-        text = str(value or "").strip()[:500]
+        text = original(str(value or "").strip()[:500])
         if not text:
-            raise UserError("Die eigene Regel ist leer")
+            raise UserError("Your own rule is empty")
         return text
     values = [str(v).strip()[:80] for v in value if str(v).strip()] if isinstance(value, list) else []
     if kind == "genres":
         values = [LEGACY.get(v, v) for v in values]
         values = [g for g in GENRE_NAMES if g in values]
     if not values:
-        raise UserError(f"„{spec['label']}“ ist leer")
+        raise UserError("“{field}” is empty", field=T(spec["label"]))
     return values[:200]
 
 
@@ -377,15 +378,15 @@ def check_rule(rule: dict) -> dict:
     """A clean copy of the rule. Raises UserError if it cannot work."""
     kind = rule.get("kind") if isinstance(rule, dict) else None
     if kind not in KINDS:
-        raise UserError("Unbekannte Regel")
+        raise UserError("Unknown rule")
     _, title, _, specs, _ = KINDS[kind]
     given = rule.get("params") if isinstance(rule.get("params"), dict) else {}
     try:
         params = {k: _check_param(s, given.get(k, s["default"])) for k, s in specs.items()}
     except UserError as e:
-        raise UserError(f"{title}: {e}") from None
+        raise UserError("{rule}: {error}", rule=T(title), error=e.text) from None
     if kind == "late" and params["from"] == params["to"]:
-        raise UserError(f"{title}: Anfang und Ende sind gleich")
+        raise UserError("{rule}: start and end are the same", rule=T(title))
     key = str(rule.get("id") or "")[:20] or secrets.token_hex(4)
     return {"id": key, "kind": kind, "on": rule.get("on") is not False, "params": params}
 
@@ -405,18 +406,18 @@ class Rules:
             except FileNotFoundError:
                 rules = None
             except (OSError, ValueError) as e:
-                raise UserError(f"{file.name} ist nicht lesbar: {e}") from e
+                raise UserError("{file} cannot be read: {error}", file=file.name, error=str(e)) from e
         self.items = self._check(DEFAULT if rules is None else rules)
 
     @staticmethod
     def _check(rules: list) -> list[dict]:
         if not isinstance(rules, list) or len(rules) > 200:
-            raise UserError("Ungültige Regeln")
+            raise UserError("Invalid rules")
         out, ids = [], set()
         for rule in map(check_rule, rules):
             _, title, _, _, many = KINDS[rule["kind"]]
             if not many and any(r["kind"] == rule["kind"] for r in out):
-                raise UserError(f"Die Regel „{title}“ gibt es schon")
+                raise UserError("The rule “{rule}” exists already", rule=T(title))
             if rule["id"] in ids:
                 rule["id"] = secrets.token_hex(4)
             ids.add(rule["id"])
@@ -426,7 +427,7 @@ class Rules:
 
     def replace(self, rules: list, version: int):
         if version != self.version:
-            raise UserError("Die Regeln wurden inzwischen woanders geändert, bitte neu laden")
+            raise UserError("The rules have been changed elsewhere in the meantime, please reload")
         new = self._check(rules)
         if self.file:
             temp = self.file.with_suffix(".tmp")
@@ -436,15 +437,18 @@ class Rules:
         self.version += 1
 
     def describe(self) -> dict:
-        return {
+        def shown(rule: dict) -> dict:
+            return rule | {"params": rule["params"] | {"text": T(rule["params"]["text"])}} if rule["kind"] == "text" else rule
+
+        return tell({
             "version": self.version,
-            "items": self.items,
-            "groups": [{"id": g, "title": t, "about": a, "ordered": g not in ("limit", "version")} for g, (t, a) in GROUPS.items()],
+            "items": [shown(r) for r in self.items],
+            "groups": [{"id": g, "title": T(t), "about": T(a), "ordered": g not in ("limit", "version")} for g, (t, a) in GROUPS.items()],
             "kinds": {
-                k: {"group": g, "title": t, "about": a, "params": p, "many": m}
+                k: {"group": g, "title": T(t), "about": T(a), "params": {n: s | {"label": T(s["label"])} for n, s in p.items()}, "many": m}
                 for k, (g, t, a, p, m) in KINDS.items()
             },
-        }
+        })
 
     # --- what the rules say
 
@@ -584,5 +588,5 @@ def choose(options: list, tests: list[tuple[str, Callable]]) -> tuple[list, str 
     return options, decided
 
 
-def title(kind: str) -> str:
-    return KINDS[kind][1]
+def title(kind: str) -> dict:
+    return T(KINDS[kind][1])

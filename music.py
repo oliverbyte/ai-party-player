@@ -16,6 +16,8 @@ import jwt
 from aiohttp import ClientResponse, ClientSession
 from dotenv import load_dotenv
 
+from lang import T, tell
+
 ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env")
 
@@ -38,7 +40,14 @@ REJECTED_PAUSES = (0.3, 1.0, 2.0)  # Apple now and then rejects a valid key, abo
 
 
 class UserError(Exception):
-    """An error whose message is shown in the web UI."""
+    """An error whose message is shown in the web UI, in the language of whoever sees it."""
+
+    def __init__(self, text: str | dict, **values):
+        super().__init__(text)
+        self.text = T(text, **values) if isinstance(text, str) else text
+
+    def __str__(self) -> str:
+        return tell(self.text)
 
 
 def artist_key(track: dict) -> str:
@@ -101,7 +110,7 @@ class Music:
                     headers={"kid": KEY_ID},
                 )
             except (OSError, ValueError, TypeError, jwt.PyJWTError) as e:
-                raise UserError(f"Apple-Schlüssel nicht nutzbar ({type(e).__name__}): {path}") from e
+                raise UserError("The Apple key cannot be used ({error}): {file}", error=type(e).__name__, file=str(path)) from e
             self._token_until = now + TOKEN_LIFE
         return self._token
 
@@ -115,7 +124,7 @@ class Music:
         while patient and self._load() >= limit // 2:
             await asyncio.sleep(0.5)
         if time.monotonic() < self.blocked_until or self._load() >= limit:
-            raise UserError("Gerade suchen sehr viele, bitte in einer Minute noch einmal versuchen")
+            raise UserError("Many are searching right now, please try again in a minute")
         self.asked.append(time.monotonic())
         headers = {"Authorization": f"Bearer {self.token()}"} if url.startswith(API) else {}
         for pause in REJECTED_PAUSES:
@@ -128,16 +137,16 @@ class Music:
 
     async def _read(self, r: ClientResponse) -> dict:
         if r.status == 401:
-            raise UserError("Apple lehnt den Schlüssel ab, bitte APPLE_* in .env prüfen")
+            raise UserError("Apple rejects the key, please check APPLE_* in .env")
         if r.status in (403, 429):
             self.blocked_until = time.monotonic() + WINDOW
-            raise UserError("Apple bremst die Suche, bitte in einer Minute noch einmal versuchen")
+            raise UserError("Apple is limiting the search, please try again in a minute")
         if r.status != 200:
-            raise UserError(f"Apple Music antwortet nicht richtig (HTTP {r.status})")
+            raise UserError("Apple Music does not answer properly (HTTP {n})", n=r.status)
         try:
             return await r.json(content_type=None)
         except ValueError as e:
-            raise UserError("Apple Music antwortet nicht richtig") from e
+            raise UserError("Apple Music does not answer properly") from e
 
     # --- songs
 
@@ -170,7 +179,7 @@ class Music:
         if uri not in self.known:
             await self._lookup([uri.removeprefix("apple:")])
         if uri not in self.known:
-            raise UserError("Lied nicht gefunden")
+            raise UserError("Song not found")
         return self.known[uri]
 
     async def _lookup(self, ids: list[str]) -> list[dict]:

@@ -12,6 +12,8 @@ from datetime import datetime
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 from hits import PartyHits
+import lang
+from lang import T
 from music import ROOT, UserError
 import tempo
 from rules import CALM, COUNTRIES, DECADES, GENRE_NAMES, GENRES, KINDS, LANGUAGES, PHASES, QUIET_PHASES, REMAKES, Rules, check_rule
@@ -24,11 +26,11 @@ LLM_MODEL = os.getenv("LLM_MODEL", "")
 
 GENRES_FILE = ROOT / ".genres.json"  # genre and year of each song the model has sorted
 
-BIRTH_YEARS = ["bis 1959", "1960–69", "1970–79", "1980–89", "1990–99", "ab 2000"]
+BIRTH_YEARS = ["until 1959", "1960–69", "1970–79", "1980–89", "1990–99", "from 2000"]
 YOUTH = ["1960-1980", "1973-1992", "1983-2002", "1993-2012", "2003-2020", "2013-today"]
 
 IDEAS = 10  # songs to ask for at once
-MOODS = {"sad": "traurig oder melancholisch", "calm": "ruhig", "happy": "fröhlich oder energiegeladen"}
+MOODS = {"sad": "sad or melancholic", "calm": "calm", "happy": "happy or energetic"}
 PARTY_HIT = 0.65  # from here on a song surely works, whatever the model thinks of it
 OBSCURE = 100_000  # popularity at Deezer below which hardly anybody knows a song
 HALF_TIME = {"hiphop", "rnb", "reggae"}  # their beat feels half as fast as it is often counted
@@ -132,9 +134,9 @@ class Brain:
     async def describe_genre(self, name: str, about: str, choices: list[str]) -> dict:
         """What the rules have to know about a genre the host adds."""
         prompt = (
-            f"The host of a private party in {self.land()} adds the music genre „{name}“ to the automatic DJ."
+            f"The host of a private party in {self.land()} adds the music genre “{name}” to the automatic DJ."
             + (f" The host describes it like this: {about}" if about else "")
-            + "\nDescribe it in German in at most 25 words with typical artists. Name the most similar genre of this list: "
+            + f"\nDescribe it in {lang.NAMES[lang.current.get()]} in at most 25 words with typical artists. Name the most similar genre of this list: "
             f"{', '.join(choices)}. Name the first and the last decade in which its well-known songs came out, 2020 if there are still "
             "new ones. Name 8 of its biggest party hits, only real songs you are sure about.\n\nReply only with JSON: "
             '{"about": "...", "like": "pop", "from": 1980, "to": 1990, "songs": ["Artist Title"]}'
@@ -184,10 +186,10 @@ class Brain:
             log.warning("Language model unavailable: %s %s", type(e).__name__, e)
             return {}
 
-    async def objection(self, track: dict, genre: str) -> str | None:
+    async def objection(self, track: dict, genre: str) -> dict | None:
         """Why the rules forbid a guest's wish, None if it is fine."""
         if self.rules.blocked(genre):
-            return f"{GENRE_NAMES[genre]} ist heute gesperrt"
+            return T("{genre} is blocked today", genre=T(GENRE_NAMES[genre]))
         limits = [r["text"] for r in self.rules.all("text") if r["wishes"]]
         if not limits:
             return None
@@ -196,10 +198,10 @@ class Brain:
             "If you are unsure or the rule is about something else than single songs, it does not.\n\nRules:\n"
             + "\n".join(f"- {r}" for r in limits)
             + f"\n\nSong: {track['artists']} - {track['name']} (genre: {genre})\n\n"
-            'Reply only with JSON: {"breaks_rule": false, "reason": "short German sentence"}'
+            'Reply only with JSON: {"breaks_rule": false, "reason": "short sentence in ' + lang.NAMES[lang.current.get()] + '"}'
         )
         if answer.get("breaks_rule") is True:
-            return f"Passt nicht zu den Regeln: {str(answer.get('reason', ''))[:200]}"
+            return T("Does not suit the rules: {reason}", reason=str(answer.get("reason", ""))[:200])
         return None
 
     # --- guests
@@ -648,7 +650,7 @@ class Brain:
 
     async def next_genre(
         self, options: list[str], recent: list[dict], wished: dict[str, int], dancers: dict[str, int], short: list[str] | None = None
-    ) -> tuple[str, str, str, str] | None:
+    ) -> tuple[str, dict | str, str, str] | None:
         """The genre that suits the party best, why, and decade and language to focus on ("" = mixed).
 
         None if the model has no answer."""
@@ -679,8 +681,9 @@ class Brain:
             f"but suit the occasion, the time and what the guests like.{decade}"
             f"{self._guest_text()}{likes}{self._host_rules()}\n\nGenres played so far, latest "
             f"last: {played}\nChoose one of: {', '.join(options)}\n\n"
-            'Reply only with JSON: {"genre": "...", ' + field + '"reason": "one short German sentence for the '
-            'guests, at most 12 words, why this genre fits now, no English words"}',
+            "The reason is one short sentence for the guests, at most 12 words, why this genre fits now. Write it in "
+            f"{' and in '.join(lang.NAMES.values())}, each without words of the other language.\n\n"
+            'Reply only with JSON: {"genre": "...", ' + field + f'"reason": {json.dumps(dict.fromkeys(lang.NAMES, "..."))}}}',
             creative=True,
         )
         if answer.get("genre") in options:
@@ -688,7 +691,13 @@ class Brain:
             focus = focus if focus in DECADES and not self.decade else ""
             language = str(answer.get("language") or "")
             language = language if language in LANGUAGES and not self.language else ""
-            return answer["genre"], str(answer.get("reason") or "")[:140], focus, language
+            reason = answer.get("reason") or ""
+            if isinstance(reason, dict):
+                reason = {k: str(v)[:140] for k, v in reason.items() if k in lang.NAMES and v}
+                reason = lang.each(reason) if reason else ""
+            else:
+                reason = str(reason)[:140]
+            return answer["genre"], reason, focus, language
         return None
 
     async def understand(self, text: str) -> list[dict]:
@@ -698,10 +707,10 @@ class Brain:
             for k, (_, t, about, params, _) in KINDS.items()
         )
         answer = await self.ask(
-            "A party host describes in German what the automatic DJ should do. Express it with "
+            "A party host describes in their own words what the automatic DJ should do. Express it with "
             f"these kinds of rules:\n{kinds}\n\ntime is HH:MM. genres is a list of these keys: "
             f"{', '.join(f'{k} ({v})' for k, v in GENRE_NAMES.items())}. words is a list. wishes is true if the rule forbids certain songs, false if it is about order, mood or timing.\n"
-            'Use the kind "text" with a clear German sentence for everything that no other kind '
+            'Use the kind "text" with a clear sentence in the language of the host for everything that no other kind '
             f"expresses completely. Never invent anything.\n\nThe host says:\n<<<\n{text}\n>>>\n\n"
             'Reply only with JSON: {"rules": [{"kind": "block_max", "params": {"n": 4}}]}'
         )

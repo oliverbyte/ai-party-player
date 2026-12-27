@@ -1,92 +1,92 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DJ-Pult</title>
+<title>DJ desk</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/style.css">
 <div class="page">
-  <h1>DJ-Pult</h1>
+  <h1>DJ desk</h1>
   <p class="dim" id="status"></p>
-  <p class="note" id="offline" hidden>Es spielt noch nichts. Öffne die <a id="player" target="_blank" style="color:var(--accent)">Leinwand</a> auf dem Rechner mit den Boxen und drück dort „Musik hier abspielen“.</p>
-  <p class="note" id="preview" hidden>Testbetrieb: Ohne Apple-Schlüssel laufen nur 30-Sekunden-Vorschauen. Die Einrichtung steht im README.</p>
-  <nav class="tabs" aria-label="Bereiche"><a href="#live">Live</a><a href="#suche">Suche</a><a href="#party">Party</a><a href="#publikum">Publikum</a><a href="#genres">Genres</a><a href="#regeln">Regeln</a></nav>
+  <p class="note" id="offline" hidden>Nothing is playing yet. Open the <a id="player" target="_blank" style="color:var(--accent)">big screen</a> on the computer with the speakers and press “Play music here”.</p>
+  <p class="note" id="preview" hidden>Test mode: without an Apple key only 30 second previews play. The README explains the setup.</p>
+  <nav class="tabs" aria-label="Areas"><a href="#live">Live</a><a href="#find">Search</a><a href="#party">Party</a><a href="#audience">Audience</a><a href="#genres">Genres</a><a href="#rules">Rules</a></nav>
   <div id="msg" class="msg" role="status"></div>
 
   <section id="tab-live">
     <div class="props">
       <label>Phase<select id="phase"></select></label>
       <label>Genre<select id="genre"></select></label>
-      <label>Jahrzehnt<select id="decade"></select></label>
-      <label>Sprache<select id="language"></select></label>
+      <label>Decade<select id="decade"></select></label>
+      <label>Language<select id="language"></select></label>
     </div>
-    <p class="dim">Gilt ab dem nächsten Song, mit „Weiter“ sofort. Zur Wahl stehen nur Genres, die zur Phase passen. Ein Genre gilt für einen Block, danach wieder „Automatisch“. „International“ heißt weder Deutsch noch Englisch. Für Wünsche der Gäste gelten Jahrzehnt und Sprache nicht.</p>
-    <p class="line"><input type="checkbox" id="autodj"><label for="autodj">Auto-DJ füllt Lücken und wählt Genres, wenn Wünsche fehlen</label></p>
-    <label>Lautstärke<input type="range" id="volume" min="0" max="100"></label>
+    <p class="dim">Applies from the next song on, with “Next” at once. A genre lasts for one block, then it is “Automatic” again. “International” means neither German nor English. Decade and language do not apply to wishes of the guests.</p>
+    <p class="line"><input type="checkbox" id="autodj"><label for="autodj">The Auto-DJ fills gaps and chooses genres when there are no wishes</label></p>
+    <label>Volume<input type="range" id="volume" min="0" max="100"></label>
     <section id="running" hidden><h2 id="block-title"></h2><ul id="playing"></ul><p class="dim" id="block-note"></p><ul id="block"></ul></section>
-    <h2>Danach</h2><p class="dim" id="then-note" hidden>Auch hier lassen sich Songs am Griff verschieben, jeweils innerhalb ihres Blocks.</p>
+    <h2>After that</h2><p class="dim" id="then-note" hidden>Here too you can drag songs by the handle, each within its block.</p>
     <ul id="upcoming"></ul>
-    <h2 id="later" hidden>Wartet noch</h2>
+    <h2 id="later" hidden>Still waiting</h2>
     <ul id="waiting"></ul>
   </section>
 
-  <section id="tab-suche" hidden>
+  <section id="tab-find" hidden>
     <form id="search"><div class="line">
-      <input id="q" type="search" placeholder="Lied oder Interpret" aria-label="Lied suchen" required><button class="main">Suchen</button>
+      <input id="q" type="search" placeholder="Song or artist" aria-label="Find a song" required><button class="main">Find</button>
     </div></form>
     <ul id="results"></ul>
   </section>
 
   <section id="tab-party" hidden>
     <div class="props">
-      <label>Anlass<select id="occasion"></select></label>
-      <label>Land<select id="country"></select></label>
+      <label>Occasion<select id="occasion"></select></label>
+      <label>Country or region<select id="country"></select></label>
     </div>
-    <p class="dim">Nach dem Land richten sich Partyklassiker und Lieblingssongs in allen Genres.</p>
-    <label>Mehr zum Anlass <span class="dim">(nur für den Auto-DJ, zum Beispiel „wird 40“)</span><input id="details" maxlength="300"></label>
-    <h2>QR-Codes und Links</h2>
-    <div class="wrap" id="reach" role="group" aria-label="Adresse"><button data-to="public">Cloudflare</button><button data-to="local">Lokal (WLAN)</button></div>
+    <p class="dim">The country decides which party classics and favourites play in every genre.</p>
+    <label>More about the occasion <span class="dim">(only for the Auto-DJ, for example “turns 40”)</span><input id="details" maxlength="300"></label>
+    <h2>QR codes and links</h2>
+    <div class="wrap" id="reach" role="group" aria-label="Address"><button data-to="public">Cloudflare</button><button data-to="local">Local (Wi-Fi)</button></div>
     <p class="dim" id="reach-note"></p>
     <div class="wrap" id="links" style="gap:24px"></div>
-    <h2>Nächste Party</h2>
-    <p class="dim">Erzeugt eine neue geheime Adresse. Gäste, Wünsche, Stimmen und die Liste der gespielten Songs werden gelöscht, alte Links und QR-Codes gelten nicht mehr. Regeln und Einstellungen bleiben.</p>
-    <p><button id="event">Neue Party anlegen</button></p>
-    <h2>Playlist des Abends</h2>
-    <p><button id="save">Gespielte Songs in Apple Music sichern</button></p>
+    <h2>Next party</h2>
+    <p class="dim">Creates a new secret address. Guests, wishes, votes and the list of songs played are deleted, and old links and QR codes stop working. Rules and settings stay.</p>
+    <p><button id="event">Start a new party</button></p>
+    <h2>Playlist of the evening</h2>
+    <p><button id="save">Save the songs played to Apple Music</button></p>
   </section>
 
-  <section id="tab-publikum" hidden>
-    <p id="nobody" class="dim" hidden>Noch keine Gäste. Sie erscheinen hier, sobald sie den QR-Code scannen und sich anmelden.</p>
+  <section id="tab-audience" hidden>
+    <p id="nobody" class="dim" hidden>No guests yet. They appear here once they scan the QR code and sign up.</p>
     <div id="crowd" hidden>
       <div id="tiles" class="tiles"></div>
-      <h2>Jahrgänge</h2><ul id="years" class="bars"></ul>
-      <h2>Dazu tanzen sie</h2><ul id="tastes" class="bars"></ul>
-      <h2>Gäste</h2>
-      <label>Sortieren nach<select id="sort"><option value="busy">Aktivität</option><option value="name">Name</option><option value="year">Jahrgang</option></select></label>
+      <h2>Years of birth</h2><ul id="years" class="bars"></ul>
+      <h2>What they dance to</h2><ul id="tastes" class="bars"></ul>
+      <h2>Guests</h2>
+      <label>Sort by<select id="sort"><option value="busy">Activity</option><option value="name">Name</option><option value="year">Year of birth</option></select></label>
       <ul id="people"></ul>
     </div>
   </section>
 
   <section id="tab-genres" hidden>
-    <p class="dim">Aus diesen Genres wählen Auto-DJ und Gäste. Schreib nur den Namen, den Rest ergänzt die KI. Danach kannst du alles anpassen.</p>
-    <form id="new-genre" class="line"><input name="name" maxlength="30" required placeholder="Neues Genre, z. B. Italo Disco" aria-label="Name des neuen Genres"><button class="main">Hinzufügen</button></form>
+    <p class="dim">The Auto-DJ and the guests choose from these genres. Just type a name, the AI adds the rest. Then you can change everything.</p>
+    <form id="new-genre" class="line"><input name="name" maxlength="30" required placeholder="New genre, e.g. Italo Disco" aria-label="Name of the new genre"><button class="main">Add</button></form>
     <p class="dim" id="genre-note" role="status"></p>
     <div id="genre-list"></div>
   </section>
 
-  <section id="tab-regeln" hidden>
-    <p class="dim">So plant der DJ. Änderungen gelten nach dem Speichern sofort für alle Songs, die noch kommen. Mit den Pfeilen änderst du den Vorrang.</p>
-    <div class="line"><input id="own" maxlength="500" placeholder="Neue Regel in deinen Worten" aria-label="Neue Regel in eigenen Worten"><button id="understand">Hinzufügen</button></div>
+  <section id="tab-rules" hidden>
+    <p class="dim">This is how the DJ plans. Once saved, changes apply at once to all songs still to come. The arrows change what comes first.</p>
+    <div class="line"><input id="own" maxlength="500" placeholder="New rule in your own words" aria-label="A new rule in your own words"><button id="understand">Add</button></div>
     <p class="dim" id="understood" role="status"></p>
     <div id="groups"></div>
-    <div class="sticky" id="dirty" hidden><div class="line"><span style="flex:1">Nicht gespeichert</span><button id="discard">Verwerfen</button><button id="store" class="main">Speichern</button></div><div id="rules-error" class="msg" role="alert" style="min-height:0;margin:4px 0 0"></div></div>
-    <p><button id="reset">Standardregeln wiederherstellen</button></p>
+    <div class="sticky" id="dirty" hidden><div class="line"><span style="flex:1">Not saved</span><button id="discard">Discard</button><button id="store" class="main">Save</button></div><div id="rules-error" class="msg" role="alert" style="min-height:0;margin:4px 0 0"></div></div>
+    <p><button id="reset">Restore the default rules</button></p>
   </section>
 </div>
-<div class="bar"><div><div id="now" style="flex:1;min-width:0"></div><button id="toggle">Pause</button><button id="skip" class="main">Weiter</button></div></div>
+<div class="bar"><div><div id="now" style="flex:1;min-width:0"></div><button id="toggle">Pause</button><button id="skip" class="main">Next</button></div></div>
 
 <script type="module">
-import { $, GENRES, setGenres, api, getState, run, el, clock, bpm, song, blocks, update, outdated, poll } from '/web/common.js';
+import { $, GENRES, setGenres, api, getState, run, el, say, many, clock, bpm, song, blocks, update, outdated, poll } from '/web/common.js';
 
 const act = (path, body, done) => run(async () => { const r = await api(path, body); if (done) $('msg').textContent = done(r); await refresh(); });
 let state = {};
@@ -95,10 +95,10 @@ const facts = list => list.flatMap(f => [el('dt', { textContent: f.label }), el(
 const unfolded = new Set(); // songs whose reasons are open
 
 function planned(t, running = false) {
-  const line = [running && 'Läuft gerade', t.artists, t.decade, t.starts && `ca. ${clock(t.starts)}`, bpm(t), t.wished && `▲ ${t.votes}`, t.downs > 0 && `▼ ${t.downs}`].filter(Boolean).join(' · ');
-  const row = song({ ...t, artists: line, why: [] }, !running && el('button', { textContent: '✕', title: 'Entfernen', ariaLabel: `${t.name} entfernen`, onclick: () => act('/api/host/remove', { uri: t.uri }) }));
+  const line = [running && say('Now playing'), t.artists, t.decade, t.starts && say('approx. {time}', { time: clock(t.starts) }), bpm(t), t.wished && `▲ ${t.votes}`, t.downs > 0 && `▼ ${t.downs}`].filter(Boolean).join(' · ');
+  const row = song({ ...t, artists: line, why: [] }, !running && el('button', { textContent: '✕', title: say('Remove'), ariaLabel: say('Remove {song}', { song: t.name }), onclick: () => act('/api/host/remove', { uri: t.uri }) }));
   row.querySelector('.text').append(el('details', { className: 'reasons', open: unfolded.has(t.uri), ontoggle: e => unfolded[e.target.open ? 'add' : 'delete'](t.uri) },
-    el('summary', { textContent: 'Warum?' }), el('dl', { className: 'facts' }, ...facts(t.facts || []))));
+    el('summary', { textContent: say('Why?') }), el('dl', { className: 'facts' }, ...facts(t.facts || []))));
   if (running) row.prepend(el('span', { className: 'grip now', textContent: '▶', ariaHidden: 'true' }));
   return row;
 }
@@ -114,7 +114,7 @@ function blockOf(li) {
   return uris;
 }
 async function saveOrder(uris) {
-  await run(async () => { await api('/api/host/order', { uris }); $('msg').textContent = 'Reihenfolge geändert'; });
+  await run(async () => { await api('/api/host/order', { uris }); $('msg').textContent = say('Order changed'); });
   moves++;
   drawAnew(); // also if the server refused
   await refresh();
@@ -123,7 +123,7 @@ function movable(t, alone) {
   const li = planned(t);
   li.dataset.uri = t.uri;
   if (alone) { li.prepend(el('span', { className: 'grip now' })); return li; }
-  const grip = el('button', { className: 'grip', textContent: '⠿', title: 'Ziehen oder Pfeiltasten', ariaLabel: `${t.name} verschieben, mit Pfeiltasten hoch und runter` });
+  const grip = el('button', { className: 'grip', textContent: '⠿', title: say('Drag or use the arrow keys'), ariaLabel: say('Move {song}, up and down with the arrow keys', { song: t.name }) });
   let start = 0, before = '';
   const order = () => blockOf(li).join();
   grip.onpointerdown = e => {
@@ -173,8 +173,8 @@ function withJump(rows) {
     const genre = li.textContent, uri = rows[i + 1].dataset.uri;
     const press = (path, done) => e => { e.target.disabled = true; act(path, { uri }, done).finally(() => e.target.disabled = false); };
     li.append(el('span', {},
-      el('button', { textContent: 'Jetzt spielen', ariaLabel: `${genre} jetzt spielen und die Songs davor überspringen`, onclick: press('/api/host/jump', () => `${genre} läuft jetzt.`) }), ' ',
-      el('button', { textContent: '✕', title: 'Genre überspringen', ariaLabel: `${genre} komplett überspringen`, onclick: press('/api/host/skip-block', () => `${genre} ist übersprungen und pausiert für die nächsten Blöcke. Wünsche dafür warten.`) })));
+      el('button', { textContent: say('Play now'), ariaLabel: say('Play {genre} now and skip the songs before it', { genre }), onclick: press('/api/host/jump', () => say('{genre} is playing now.', { genre })) }), ' ',
+      el('button', { textContent: '✕', title: say('Skip genre'), ariaLabel: say('Skip {genre} completely', { genre }), onclick: press('/api/host/skip-block', () => say('{genre} is skipped and pauses for the next blocks. Wishes for it wait.', { genre })) })));
   });
   return rows;
 }
@@ -183,7 +183,7 @@ async function refresh() {
   const at = moves, s = await getState('?facts');
   if (dragged || at !== moves) return; // the answer is older than what the DJ just moved
   state = s;
-  $('status').textContent = [`${s.guests} ${s.guests === 1 ? 'Gast' : 'Gäste'}`, s.searching && 'Auto-DJ sucht Songs'].filter(Boolean).join(' · ');
+  $('status').textContent = [many(s.guests, '{n} guest', '{n} guests'), s.searching && say('The Auto-DJ is looking for songs')].filter(Boolean).join(' · ');
   $('offline').hidden = s.online;
   $('preview').hidden = !s.preview;
   const list = s.upcoming.map(t => ({ ...t, starts: Math.round(t.starts / 60) * 60 }));
@@ -191,16 +191,16 @@ async function refresh() {
   const block = first < 0 ? list : list.slice(0, first), then = list.slice(block.length);
   const alone = (t, i, all) => (i === 0 || t.pos === 1) && (i === all.length - 1 || all[i + 1].pos === 1);
   $('running').hidden = !s.current;
-  if (s.current) $('block-title').textContent = `Aktueller Block: ${GENRES[s.current.genre]}`;
-  $('block-note').textContent = block.length > 1 ? 'Am Griff ziehen, um die Reihenfolge zu ändern.' : block.length ? '' : s.searching ? 'Der Auto-DJ sucht noch Songs …' : 'Der laufende Song ist der letzte in diesem Block.';
+  if (s.current) $('block-title').textContent = say('Current block: {genre}', { genre: GENRES[s.current.genre] });
+  $('block-note').textContent = block.length > 1 ? say('Drag the handle to change the order.') : block.length ? '' : s.searching ? say('The Auto-DJ is still looking for songs …') : say('The running song is the last one in this block.');
   update($('playing'), s.current, () => s.current ? [planned(s.current, true)] : []);
   update($('block'), block, () => block.map((t, i) => movable(t, alone(t, i, block))));
   $('then-note').hidden = !then.some((t, i) => !alone(t, i, then));
-  update($('upcoming'), then, () => then.length ? withJump(blocks(then, t => movable(t, alone(t, then.indexOf(t), then)))) : [el('li', { className: 'dim', textContent: 'Noch nichts geplant' })]);
+  update($('upcoming'), then, () => then.length ? withJump(blocks(then, t => movable(t, alone(t, then.indexOf(t), then)))) : [el('li', { className: 'dim', textContent: say('Nothing planned yet') })]);
   $('later').hidden = !s.waiting.length;
   update($('waiting'), s.waiting, () => s.waiting.map(t => planned(t)));
-  update($('now'), s.current, () => [s.current ? song({ ...s.current, why: [] }) : el('span', { className: 'dim', textContent: 'Es läuft nichts' })]);
-  $('toggle').textContent = s.paused ? 'Fortsetzen' : 'Pause';
+  update($('now'), s.current, () => [s.current ? song({ ...s.current, why: [] }) : el('span', { className: 'dim', textContent: say('Nothing is playing') })]);
+  $('toggle').textContent = s.paused ? say('Resume') : say('Pause');
   $('toggle').disabled = $('skip').disabled = !s.online;
 }
 
@@ -208,23 +208,23 @@ $('search').onsubmit = e => { e.preventDefault(); run(async () => {
   const found = await api('/api/search?q=' + encodeURIComponent($('q').value));
   const clear = text => () => { $('results').replaceChildren(); return text; };
   $('results').replaceChildren(...found.map(t => song(t,
-    el('button', { textContent: 'Jetzt', title: 'Sofort spielen', onclick: () => act('/api/host/play', { uri: t.uri }, clear(`„${t.name}“ läuft jetzt.`)) }),
-    el('button', { className: 'main', textContent: 'Wünschen', onclick: () => act('/api/host/wish', { uri: t.uri }, clear(`„${t.name}“ ist eingeplant.`)) }))));
-  if (!found.length) $('msg').textContent = 'Nichts gefunden';
+    el('button', { textContent: say('Now'), title: say('Play at once'), onclick: () => act('/api/host/play', { uri: t.uri }, clear(say('“{song}” is playing now.', { song: t.name }))) }),
+    el('button', { className: 'main', textContent: say('Wish'), onclick: () => act('/api/host/wish', { uri: t.uri }, clear(say('“{song}” is planned.', { song: t.name }))) }))));
+  if (!found.length) $('msg').textContent = say('Nothing found');
 }); };
 $('event').onclick = async () => {
-  if (!confirm('Neue Party anlegen? Alle Gäste, Wünsche und Stimmen werden gelöscht, und die bisherigen QR-Codes gelten nicht mehr.')) return;
-  await act('/api/host/event', {}, () => 'Neue Party angelegt, die neuen QR-Codes gelten ab sofort.');
+  if (!confirm(say('Start a new party? All guests, wishes and votes are deleted, and the QR codes so far stop working.'))) return;
+  await act('/api/host/event', {}, () => say('New party started, the new QR codes work from now on.'));
   await invite();
 };
 $('toggle').onclick = () => act('/api/host/pause', { paused: !state.paused });
 $('skip').onclick = async () => {
   $('skip').disabled = true;
-  $('skip').textContent = 'Sucht …';
+  $('skip').textContent = say('Searching …');
   await act('/api/host/skip', {});
-  $('skip').textContent = 'Weiter';
+  $('skip').textContent = say('Next');
 };
-$('save').onclick = () => act('/api/host/save', {}, r => `${r.songs} Songs in Apple Music gesichert.`);
+$('save').onclick = () => act('/api/host/save', {}, r => say('{n} songs saved to Apple Music.', { n: r.songs }));
 
 // --- the areas of the page, the address remembers which one is open
 const tabs = [...document.querySelectorAll('.tabs a')];
@@ -245,9 +245,9 @@ let reach = 'public';
 for (const b of $('reach').children) b.onclick = () => { reach = b.dataset.to; run(invite); };
 async function copy(url, button) {
   // Browsers only allow copying on secure addresses, 127.0.0.1 is one of them.
-  try { await navigator.clipboard.writeText(url); } catch { return void prompt('Diesen Link kopieren:', url); }
-  button.textContent = 'Kopiert';
-  setTimeout(() => { button.textContent = 'Link kopieren'; }, 2000);
+  try { await navigator.clipboard.writeText(url); } catch { return void prompt(say('Copy this link:'), url); }
+  button.textContent = say('Copied');
+  setTimeout(() => { button.textContent = say('Copy link'); }, 2000);
 }
 async function invite() {
   const links = await api('/api/host/code');
@@ -255,17 +255,17 @@ async function invite() {
   if (!links.public) reach = 'local';
   $('reach').hidden = !links.public;
   for (const b of $('reach').children) b.setAttribute('aria-pressed', b.dataset.to === reach);
-  $('reach-note').textContent = reach === 'local' ? 'Nur für Geräte im selben WLAN.' : links.ready ? 'Von überall erreichbar.' : 'Cloudflare ist gerade nicht verbunden.';
-  update($('links'), [reach, links[reach]], () => links[reach].map(({ name, url, svg }) => {
+  $('reach-note').textContent = reach === 'local' ? say('Only for devices in the same Wi-Fi.') : links.ready ? say('Can be reached from anywhere.') : say('Cloudflare is not connected right now.');
+  update($('links'), [reach, links[reach]], () => links[reach].map(({ page, url, svg }) => {
     // On this computer the big screen opens under 127.0.0.1, only there it can play the music.
-    const host = name === 'DJ-Pult', card = el('div', { className: 'code link' }, el('b', { textContent: name }));
-    if (!url) card.append(el('p', { className: 'dim', textContent: name === 'Gäste' ? 'Die Adresse kommt gleich …' : 'Gibt es nur lokal, nicht über Cloudflare.' }));
+    const name = { guests: say('Guests'), screen: say('Big screen'), host: say('DJ desk') }[page], card = el('div', { className: 'code link' }, el('b', { textContent: name }));
+    if (!url) card.append(el('p', { className: 'dim', textContent: page === 'guests' ? say('The address will be here in a moment …') : say('Only available locally, not through Cloudflare.') }));
     else {
       const qr = el('div');
       qr.innerHTML = svg;
-      card.append(qr, el('a', { href: here && name === 'Leinwand' ? screen : url, className: 'dim', textContent: url.replace(/[?]key=.*/, ''), target: '_blank', rel: 'noreferrer' }),
-        el('p', {}, el('button', { textContent: 'Link kopieren', ariaLabel: `Link kopieren: ${name}`, onclick: e => copy(url, e.currentTarget) })));
-      if (host) card.append(el('span', { className: 'dim', textContent: 'Nicht weitergeben, enthält den Admin-Schlüssel.' }));
+      card.append(qr, el('a', { href: here && page === 'screen' ? screen : url, className: 'dim', textContent: url.replace(/[?]key=.*/, ''), target: '_blank', rel: 'noreferrer' }),
+        el('p', {}, el('button', { textContent: say('Copy link'), ariaLabel: say('Copy link: {page}', { page: name }), onclick: e => copy(url, e.currentTarget) })));
+      if (page === 'host') card.append(el('span', { className: 'dim', textContent: say('Do not share, it contains the admin key.') }));
     }
     return card;
   }));
@@ -274,8 +274,8 @@ async function invite() {
 addEventListener('hashchange', () => { $('msg').textContent = ''; open(); });
 
 // --- the audience
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const ago = s => s < 3600 ? `vor ${Math.max(Math.round(s / 60), 1)} Min.` : `vor ${Math.round(s / 3600)} Std.`;
+const ago = s => s < 3600 ? say('last here {n} min ago', { n: Math.max(Math.round(s / 60), 1) }) : say('last here {n} h ago', { n: Math.round(s / 3600) });
+const lang = document.documentElement.lang;
 const busy = g => g.wishes + g.kinds + g.ups + g.downs;
 const bars = (node, rows) => update(node, rows, () => rows.map(([label, n]) => {
   const bar = el('i');
@@ -283,13 +283,13 @@ const bars = (node, rows) => update(node, rows, () => rows.map(([label, n]) => {
   return el('li', {}, el('span', { textContent: label }), el('span', {}, bar), el('b', { textContent: n }));
 }));
 async function audience() {
-  if ($('tab-publikum').hidden) return;
+  if ($('tab-audience').hidden) return;
   const all = await api('/api/host/crowd'), sum = key => all.reduce((n, g) => n + g[key], 0);
   $('nobody').hidden = all.length > 0;
   $('crowd').hidden = !all.length;
   const born = all.map(g => g.year).filter(Boolean).sort((a, b) => a - b);
-  const tiles = [['Gäste', all.length], ['Gerade aktiv', all.filter(g => g.active).length], ['Mittlerer Jahrgang', born[born.length >> 1] ?? '–'],
-    ['Wünsche', sum('wishes') + sum('kinds')], ['Stimmen', sum('ups') + sum('downs')]];
+  const tiles = [[say('Guests'), all.length], [say('Active now'), all.filter(g => g.active).length], [say('Median year of birth'), born[born.length >> 1] ?? '–'],
+    [say('Wishes'), sum('wishes') + sum('kinds')], [say('Votes'), sum('ups') + sum('downs')]];
   update($('tiles'), tiles, () => tiles.map(([label, value]) => el('div', {}, el('span', { className: 'dim', textContent: label }), el('b', { textContent: value }))));
   // Five years per bar, with the gaps in between.
   const years = [];
@@ -297,18 +297,18 @@ async function audience() {
   bars($('years'), years);
   const tastes = {};
   for (const g of all) for (const genre of g.genres) tastes[genre] = (tastes[genre] || 0) + 1;
-  bars($('tastes'), Object.entries(tastes).map(([genre, n]) => [GENRES[genre] || genre, n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')));
-  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+  bars($('tastes'), Object.entries(tastes).map(([genre, n]) => [GENRES[genre] || genre, n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], lang)));
+  const byName = (a, b) => a.name.localeCompare(b.name, lang);
   const order = { name: byName, year: (a, b) => (a.year || 9999) - (b.year || 9999) || byName(a, b), busy: (a, b) => busy(b) - busy(a) || b.active - a.active || byName(a, b) };
   const people = all.sort(order[$('sort').value]).map(g => ({
-    name: g.name, year: g.year, active: g.active, seen: g.active ? 'gerade aktiv' : g.away === null ? 'länger nicht da' : `zuletzt da ${ago(g.away)}`,
+    name: g.name, year: g.year, active: g.active, seen: g.active ? say('active now') : g.away === null ? say('not here for a while') : ago(g.away),
     genres: g.genres.map(x => GENRES[x] || x).join(', '),
-    did: busy(g) ? [g.wishes && count(g.wishes, 'Songwunsch', 'Songwünsche') + (g.played ? ` (${g.played} gespielt)` : ''), g.kinds && count(g.kinds, 'allgemeiner Wunsch', 'allgemeine Wünsche'),
-      g.ups && `${g.ups}\u00a0×\u00a0dafür gestimmt`, g.downs && `${g.downs}\u00a0×\u00a0dagegen gestimmt`].filter(Boolean).join(' · ') : 'Noch nichts gewünscht oder abgestimmt',
+    did: busy(g) ? [g.wishes && many(g.wishes, '{n} song wish', '{n} song wishes') + (g.played ? ` (${say('{n} played', { n: g.played })})` : ''), g.kinds && many(g.kinds, '{n} general wish', '{n} general wishes'),
+      g.ups && many(g.ups, 'voted for {n} song', 'voted for {n} songs'), g.downs && many(g.downs, 'voted against {n} song', 'voted against {n} songs')].filter(Boolean).join(' · ') : say('No wishes or votes yet'),
   }));
   update($('people'), people, () => people.map(g => el('li', { className: 'person' },
     el('p', { className: 'head' }, el('span', {}, el('b', { textContent: g.name }), g.year ? ` · ${g.year}` : ''), el('span', { className: g.active ? 'here' : 'dim', textContent: g.seen })),
-    el('p', { textContent: g.did }), el('p', { className: 'dim', textContent: g.genres && `Tanzt zu: ${g.genres}` }))));
+    el('p', { textContent: g.did }), el('p', { className: 'dim', textContent: g.genres && say('Dances to: {genres}', { genres: g.genres }) }))));
 }
 $('sort').onchange = () => run(audience);
 
@@ -317,11 +317,11 @@ const PROPERTIES = ['phase', 'genre', 'decade', 'language', 'occasion', 'country
 function show(s) {
   setGenres(s.genres);
   const lists = {
-    phase: Object.entries(s.phases), decade: Object.entries(s.decades), language: Object.entries(s.languages), occasion: s.occasions.map(o => [o, o]),
+    phase: Object.entries(s.phases), decade: Object.entries(s.decades), language: Object.entries(s.languages), occasion: Object.entries(s.occasions),
     genre: [...s.fitting, ...(s.unusual || [])].map(g => [g, GENRES[g]]), country: Object.entries(s.countries),
   };
   for (const id of PROPERTIES) {
-    const auto = id === 'country' ? `Automatisch (${s.home})` : 'Automatisch';
+    const auto = id === 'country' ? say('Automatic ({country})', { country: s.home }) : say('Automatic');
     const list = [['', auto], ...lists[id].filter(([key]) => key)].sort(([a], [b]) => (a !== '') - (b !== ''));
     if (document.activeElement === $(id)) continue;
     const option = ([value, textContent]) => el('option', { value, textContent }), odd = id === 'genre' && s.unusual || [];
@@ -329,7 +329,7 @@ function show(s) {
       if (!odd.length) return list.map(option);
       // The host may choose any genre, those for the phase come first.
       const group = (label, keep) => el('optgroup', { label }, ...list.filter(([g]) => g && keep(g)).map(option));
-      return [option(list[0]), group('Passt zur Phase', g => !odd.includes(g)), group('Passt sonst zu anderen Phasen', g => odd.includes(g))];
+      return [option(list[0]), group(say('Suits the phase'), g => !odd.includes(g)), group(say('Usually suits other phases'), g => odd.includes(g))];
     });
     $(id).value = s[id];
     $(id).classList.toggle('set', Boolean(s[id]));
@@ -339,7 +339,7 @@ function show(s) {
   if (s.error) $('msg').textContent = s.error;
 }
 const settings = async () => { const s = await api('/api/host/settings'); show(s); return s; };
-async function store(change, text = 'Gespeichert') {
+async function store(change, text = say('Saved')) {
   await run(async () => { await api('/api/host/settings', change); $('msg').textContent = text; await refresh(); });
   await settings();
 }
@@ -352,7 +352,7 @@ for (const id of ['phase', 'decade', 'language', 'occasion', 'country']) $(id).o
 $('genre').onchange = async e => {
   const genre = e.target.value;
   e.target.blur();
-  await act('/api/host/genre', { genre }, () => genre ? `${GENRES[genre]} kommt als Nächstes. Fehlende Songs füllt der Auto-DJ auf.` : 'Das nächste Genre bestimmen wieder Regeln und Auto-DJ.');
+  await act('/api/host/genre', { genre }, () => genre ? say('{genre} comes next. The Auto-DJ adds missing songs.', { genre: GENRES[genre] }) : say('Rules and Auto-DJ choose the next genre again.'));
   await settings();
 };
 $('details').onchange = e => store({ details: e.target.value.trim() });
@@ -362,7 +362,7 @@ $('volume').onchange = e => { const volume = +e.target.value; e.target.blur(); s
 await settings();
 
 // --- genres: own ones and changes to the built-in ones
-const eras = [['', 'Automatisch'], ...[...$('decade').options].filter(o => +o.value).map(o => [o.value, o.textContent])];
+const eras = [['', say('Automatic')], ...[...$('decade').options].filter(o => +o.value).map(o => [o.value, o.textContent])];
 const pick = (label, name, choices, value) => el('label', { className: 'field' }, label, el('select', { name, value: value ?? '' }, ...choices.map(([v, text]) => el('option', { value: v, textContent: text, selected: v === String(value ?? '') }))));
 let editing = null;
 async function drawGenres() {
@@ -372,34 +372,34 @@ async function drawGenres() {
     if (editing === g.key) return el('form', { className: 'rule', onsubmit: e => {
       e.preventDefault();
       const f = new FormData(e.target), whole = k => +f.get(k) || null;
-      act('/api/host/genres', { name: f.get('name'), about: f.get('about'), like: f.get('like') || '', from: whole('from'), to: whole('to'), songs: (f.get('songs') || '').split('\n').map(s => s.trim()).filter(Boolean) }, `${f.get('name')} ist gespeichert.`);
+      act('/api/host/genres', { name: f.get('name'), about: f.get('about'), like: f.get('like') || '', from: whole('from'), to: whole('to'), songs: (f.get('songs') || '').split('\n').map(s => s.trim()).filter(Boolean) }, say('{genre} is saved.', { genre: f.get('name') }));
     } },
-      el('label', { className: 'field' }, 'Name', el('input', { name: 'name', value: g.name, maxLength: 30, required: true })),
-      el('label', { className: 'field' }, 'Beschreibung', el('textarea', { name: 'about', value: g.about, maxLength: 300, placeholder: g.own ? 'Leer lassen: ergänzt die KI' : 'Leer lassen: wie mitgeliefert' })),
+      el('label', { className: 'field' }, say('Name'), el('input', { name: 'name', value: g.name, maxLength: 30, required: true })),
+      el('label', { className: 'field' }, say('Description'), el('textarea', { name: 'about', value: g.about, maxLength: 300, placeholder: g.own ? say('Leave empty: the AI fills it in') : say('Leave empty: as built in') })),
       ...(g.own ? [
-        pick('Ähnlich wie', 'like', [['', 'Automatisch'], ...all.filter(x => !x.own).map(x => [x.key, x.name])], g.like),
-        pick('Songs von', 'from', eras, g.from), pick('Songs bis', 'to', eras, g.to),
-        el('label', { className: 'field' }, 'Beispielsongs', el('textarea', { name: 'songs', value: g.songs.join('\n'), rows: 6, placeholder: 'Pro Zeile: Interpret Titel' })),
-        el('p', { className: 'why', textContent: 'Vom ähnlichen Genre übernimmt es passende Phasen, Publikum und Übergänge.' })] : []),
-      el('p', {}, el('button', { className: 'main', textContent: 'Speichern' }), ' ', el('button', { type: 'button', textContent: 'Abbrechen', onclick: () => { editing = null; run(drawGenres); } })));
+        pick(say('Similar to'), 'like', [['', say('Automatic')], ...all.filter(x => !x.own).map(x => [x.key, x.name])], g.like),
+        pick(say('Songs from'), 'from', eras, g.from), pick(say('Songs until'), 'to', eras, g.to),
+        el('label', { className: 'field' }, say('Example songs'), el('textarea', { name: 'songs', value: g.songs.join('\n'), rows: 6, placeholder: say('One per line: artist title') })),
+        el('p', { className: 'why', textContent: say('It takes over suitable phases, audience and transitions from the similar genre.') })] : []),
+      el('p', {}, el('button', { className: 'main', textContent: say('Save') }), ' ', el('button', { type: 'button', textContent: say('Cancel'), onclick: () => { editing = null; run(drawGenres); } })));
     const like = all.find(x => x.key === g.like)?.name, span = [g.from, g.to].filter(Boolean);
     return el('div', { className: 'rule' + (g.blocked ? ' off' : '') },
       el('div', { className: 'line' },
-        el('input', { type: 'checkbox', checked: !g.blocked, title: 'An oder aus', ariaLabel: `${g.name} darf gespielt werden`, onchange: e => act('/api/host/genres/block', { blocked: !e.target.checked }, e.target.checked ? `${g.name} wird wieder gespielt.` : `${g.name} wird nicht mehr gespielt.`) }),
+        el('input', { type: 'checkbox', checked: !g.blocked, title: say('On or off'), ariaLabel: say('{genre} may be played', { genre: g.name }), onchange: e => act('/api/host/genres/block', { blocked: !e.target.checked }, say(e.target.checked ? '{genre} will be played again.' : '{genre} will no longer be played.', { genre: g.name })) }),
         el('b', { textContent: g.name }),
-        el('button', { textContent: '✎', title: 'Bearbeiten', ariaLabel: `${g.name} bearbeiten`, onclick: () => { editing = g.key; run(drawGenres); } }),
-        g.own && el('button', { textContent: '✕', title: 'Löschen', ariaLabel: `${g.name} löschen`, onclick: () => confirm(`${g.name} löschen? Die Songs zählen dann wieder zu ${like}.`) && act('/api/host/genres/delete', {}, `${g.name} ist gelöscht.`) }),
-        g.edited && el('button', { textContent: '↺', title: 'Zurücksetzen', ariaLabel: `${g.name} zurücksetzen`, onclick: () => act('/api/host/genres/delete', {}, 'Das Genre ist wieder wie mitgeliefert.') })),
+        el('button', { textContent: '✎', title: say('Edit'), ariaLabel: say('Edit {genre}', { genre: g.name }), onclick: () => { editing = g.key; run(drawGenres); } }),
+        g.own && el('button', { textContent: '✕', title: say('Delete'), ariaLabel: say('Delete {name}', { name: g.name }), onclick: () => confirm(say('Delete {genre}? Its songs will count as {like} again.', { genre: g.name, like })) && act('/api/host/genres/delete', {}, say('{genre} is deleted.', { genre: g.name })) }),
+        g.edited && el('button', { textContent: '↺', title: say('Reset'), ariaLabel: say('Reset {genre}', { genre: g.name }), onclick: () => act('/api/host/genres/delete', {}, say('The genre is back to how it came.')) })),
       g.about && el('p', { className: 'why', textContent: g.about }),
-      g.own && el('p', { className: 'why', textContent: [`Ähnlich wie ${like}`, span.length && [...new Set(span)].join('–')].filter(Boolean).join(' · ') }));
+      g.own && el('p', { className: 'why', textContent: [say('Similar to {genre}', { genre: like }), span.length && [...new Set(span)].join('–')].filter(Boolean).join(' · ') }));
   };
   const part = (title, list) => list.length ? [el('h2', { textContent: title }), ...list.map(row)] : [];
-  $('genre-list').replaceChildren(...part('Eigene Genres', all.filter(g => g.own)), ...part('Mitgelieferte Genres', all.filter(g => !g.own)));
+  $('genre-list').replaceChildren(...part(say('Your own genres'), all.filter(g => g.own)), ...part(say('Built-in genres'), all.filter(g => !g.own)));
 }
 /* Genres may change the rules too, so nobody may be in the middle of editing them. */
 async function genreAct(path, body, done) {
-  if (!$('dirty').hidden) { $('genre-note').textContent = 'Bitte speichere oder verwirf zuerst deine Änderungen im Bereich Regeln.'; run(drawGenres); return false; }
-  $('genre-note').textContent = 'Einen Moment …';
+  if (!$('dirty').hidden) { $('genre-note').textContent = say('Please save or discard your changes under Rules first.'); run(drawGenres); return false; }
+  $('genre-note').textContent = say('One moment …');
   let good = true;
   try {
     await api(path, body);
@@ -414,13 +414,13 @@ $('new-genre').onsubmit = async e => {
   e.preventDefault();
   const form = e.target, name = form.elements.name.value.trim(), button = form.querySelector('button');
   button.disabled = true;
-  if (await genreAct('/api/host/genres', { name }, `${name} ist dabei.`)) form.reset();
+  if (await genreAct('/api/host/genres', { name }, say('{genre} is in.', { genre: name }))) form.reset();
   button.disabled = false;
 };
 
 // --- rules: edited as a copy, saved as a whole
 let rules = await api('/api/host/rules'), draft = structuredClone(rules.items);
-const changed = () => { $('dirty').hidden = JSON.stringify(draft) === JSON.stringify(rules.items); tabs.at(-1).textContent = $('dirty').hidden ? 'Regeln' : 'Regeln •'; $('rules-error').textContent = ''; };
+const changed = () => { $('dirty').hidden = JSON.stringify(draft) === JSON.stringify(rules.items); tabs.at(-1).textContent = say('Rules') + ($('dirty').hidden ? '' : ' •'); $('rules-error').textContent = ''; };
 const redraw = () => { drawRules(); changed(); };
 const opened = new Set(); // groups of rules that are unfolded
 
@@ -445,24 +445,24 @@ function drawRules() {
       redraw();
     };
     const free = Object.entries(rules.kinds).filter(([k, v]) => v.group === g.id && (v.many || !draft.some(r => r.kind === k)));
-    const add = el('select', { ariaLabel: `Regel hinzufügen: ${g.title}`, onchange: e => {
+    const add = el('select', { ariaLabel: say('Add a rule: {group}', { group: g.title }), onchange: e => {
       const kind = e.target.value, params = {};
       for (const [k, spec] of Object.entries(rules.kinds[kind].params)) params[k] = structuredClone(spec.default);
       draft.push({ id: crypto.getRandomValues(new Uint32Array(1))[0].toString(16), kind, on: true, params });
       redraw();
-    } }, el('option', { value: '', textContent: '+ Regel hinzufügen' }), ...free.map(([k, v]) => el('option', { value: k, textContent: v.title })));
+    } }, el('option', { value: '', textContent: say('+ Add a rule') }), ...free.map(([k, v]) => el('option', { value: k, textContent: v.title })));
     const on = mine.filter(r => r.on).length;
     return el('details', { open: opened.has(g.id), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](g.id) },
-      el('summary', {}, g.title, el('span', { className: 'dim', textContent: ` ${on} aktiv` })), el('p', { className: 'dim', textContent: g.about }),
+      el('summary', {}, g.title, el('span', { className: 'dim', textContent: ' ' + say('{n} active', { n: on }) })), el('p', { className: 'dim', textContent: g.about }),
       ...mine.map((r, i) => {
         const kind = rules.kinds[r.kind];
         return el('div', { className: 'rule' + (r.on ? '' : ' off') },
           el('div', { className: 'line' },
-            el('input', { type: 'checkbox', checked: r.on, title: 'An oder aus', ariaLabel: `${kind.title} aktiv`, onchange: e => { r.on = e.target.checked; redraw(); } }),
+            el('input', { type: 'checkbox', checked: r.on, title: say('On or off'), ariaLabel: say('{rule} is active', { rule: kind.title }), onchange: e => { r.on = e.target.checked; redraw(); } }),
             el('b', { textContent: (ordered ? `${i + 1}. ` : '') + kind.title }),
-            ordered && el('button', { textContent: '↑', disabled: i === 0, ariaLabel: `${kind.title} nach oben`, onclick: () => move(r, -1) }),
-            ordered && el('button', { textContent: '↓', disabled: i === mine.length - 1, ariaLabel: `${kind.title} nach unten`, onclick: () => move(r, 1) }),
-            el('button', { textContent: '✕', ariaLabel: `${kind.title} löschen`, onclick: () => { draft = draft.filter(x => x !== r); redraw(); } })),
+            ordered && el('button', { textContent: '↑', disabled: i === 0, ariaLabel: say('Move {rule} up', { rule: kind.title }), onclick: () => move(r, -1) }),
+            ordered && el('button', { textContent: '↓', disabled: i === mine.length - 1, ariaLabel: say('Move {rule} down', { rule: kind.title }), onclick: () => move(r, 1) }),
+            el('button', { textContent: '✕', ariaLabel: say('Delete {name}', { name: kind.title }), onclick: () => { draft = draft.filter(x => x !== r); redraw(); } })),
           kind.about && el('p', { className: 'why', textContent: kind.about }),
           ...Object.entries(kind.params).map(([k, spec]) => field(r, k, spec)));
       }), free.length > 0 && add);
@@ -473,16 +473,16 @@ async function storeRules(body) {
     rules = await api('/api/host/rules', { version: rules.version, ...body });
     draft = structuredClone(rules.items);
     redraw();
-    $('understood').textContent = 'Regeln gespeichert, der Plan ist neu berechnet.';
+    $('understood').textContent = say('Rules saved, the plan is recalculated.');
     await refresh();
   } catch (e) { $('dirty').hidden = false; $('rules-error').textContent = e.message; }
 }
 $('store').onclick = () => storeRules({ items: draft });
 $('discard').onclick = () => run(async () => { rules = await api('/api/host/rules'); draft = structuredClone(rules.items); redraw(); });
-$('reset').onclick = () => confirm('Alle Regeln durch die Standardregeln ersetzen? Deine Änderungen gehen dabei verloren.') && storeRules({ reset: true });
+$('reset').onclick = () => confirm(say('Replace all rules with the default ones? Your changes will be lost.')) && storeRules({ reset: true });
 $('understand').onclick = async () => {
   $('understand').disabled = true;
-  $('understood').textContent = 'Wird übersetzt …';
+  $('understood').textContent = say('Working it out …');
   try {
     const { items } = await api('/api/host/rules/understand', { text: $('own').value });
     for (const item of items) {
@@ -492,7 +492,7 @@ $('understand').onclick = async () => {
     }
     $('own').value = '';
     redraw();
-    $('understood').textContent = 'Eingetragen als: ' + items.map(i => rules.kinds[i.kind].title).join(', ') + '. Bitte prüfen und speichern.';
+    $('understood').textContent = say('Added as: {rules}. Please check and save.', { rules: items.map(i => rules.kinds[i.kind].title).join(', ') });
   } catch (e) { $('understood').textContent = e.message; }
   $('understand').disabled = false;
 };

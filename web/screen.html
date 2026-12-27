@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Leinwand</title>
+<title>Big screen</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/style.css">
 <style>
@@ -36,38 +36,38 @@
   <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><div id="progress"><div></div></div></div></div>
   <div class="foot">
     <div id="coming"><p id="until" class="label"></p><p id="next"></p></div>
-    <div class="invite"><div id="code"></div><div><p id="guests" hidden></p><b>Scannen und Song wünschen</b></div></div>
+    <div class="invite"><div id="code"></div><div><p id="guests" hidden></p><b>Scan and wish for a song</b></div></div>
   </div>
 </main>
 <p id="alert" class="note" role="alert" hidden></p>
-<button id="start" class="main" hidden>Musik hier abspielen</button>
+<button id="start" class="main" hidden>Play music here</button>
 <script type="module">
-import { $, GENRES, api, getState, update, poll } from '/web/common.js';
+import { $, GENRES, api, getState, say, many, update, poll } from '/web/common.js';
 import { prepare, start } from '/web/player.js';
 
 const alertText = text => { $('alert').textContent = text; $('alert').hidden = !text; };
 
 poll(async () => {
   const s = await getState(), c = s.current;
-  const genre = c ? GENRES[c.genre] : 'Gleich geht’s los';
-  $('kicker').textContent = [s.paused ? 'Pause' : c ? 'Jetzt' : s.occasion || 'AI Party Player', c && s.phase].filter(Boolean).join(' · ');
+  const genre = c ? GENRES[c.genre] : say('Starting soon');
+  $('kicker').textContent = [s.paused ? say('Paused') : c ? say('Now') : s.occasion || 'AI Party Player', c && s.phase].filter(Boolean).join(' · ');
   const decade = c ? c.decade || s.decade : '';
   $('genre-name').textContent = genre;
   $('decade').textContent = decade;
   $('genre').className = (genre + decade).length > 13 ? 'long' : '';
-  $('title').textContent = c ? c.name : 'Wünsch dir den ersten Song';
+  $('title').textContent = c ? c.name : say('Wish for the first song');
   $('artist').textContent = c ? c.artists : '';
   $('cover').hidden = !c?.cover;
   if (c?.cover && $('cover').src !== c.cover) $('cover').src = c.cover;
   $('progress').hidden = !c;
   $('progress').firstChild.style.width = c && s.duration ? `${Math.min(s.position / s.duration * 100, 100)}%` : 0;
   $('guests').hidden = !s.active;
-  $('guests').textContent = `${s.active} ${s.active === 1 ? 'Gast' : 'Gäste'} gerade aktiv`;
+  $('guests').textContent = many(s.active, '{n} guest active now', '{n} guests active now');
   const next = s.upcoming.find(t => t.pos === 1);
   const left = s.upcoming.indexOf(next); // songs of the running block before it
-  $('until').textContent = !next || !c ? 'Als Nächstes' : left === 0 ? 'Nach diesem Song' : `Noch ${left} ${left === 1 ? 'weiterer Song' : 'weitere Songs'}, dann`;
+  $('until').textContent = !next || !c ? say('Up next') : left === 0 ? say('After this song') : many(left, '{n} more song, then', '{n} more songs, then');
   $('coming').hidden = !next && !s.searching;
-  $('next').textContent = next ? GENRES[next.genre] : 'wird ausgesucht …';
+  $('next').textContent = next ? GENRES[next.genre] : say('being chosen …');
 }, 1000);
 // The address in the browser follows a new party, so that the page can be loaded again.
 poll(async () => { const i = await api('/api/invite'); history.replaceState(null, '', i.path + '/screen'); update($('code'), i.svg, () => []); if (!$('code').firstChild) $('code').innerHTML = i.svg; }, 30000);

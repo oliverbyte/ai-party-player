@@ -1,7 +1,9 @@
 """Tests for the planner, the rules and the party logic. No network, no model."""
 
+import ast
 import asyncio
 import json
+import re
 import tempfile
 import time
 import unittest
@@ -11,6 +13,7 @@ from unittest import mock
 import brain as brain_module
 import genres as genres_module
 import hits as hits_module
+import lang
 import music as music_module
 import party as party_module
 import rules as rules_module
@@ -21,6 +24,8 @@ from music import UserError, title_key
 from party import Party
 from plan import Need, Situation, make_plan
 from rules import DEFAULT, Rules, set_country
+
+lang.current.set("de")  # so the German texts are tested as well, LanguageTest looks at the others
 
 DEFAULTS = [{"kind": r["kind"]} for r in DEFAULT if r["kind"] not in ("text", "late")]
 
@@ -35,8 +40,14 @@ def rules(*extra, without=()):
     return Rules([r for r in DEFAULTS if r["kind"] not in without] + list(extra))
 
 
+def told(tracks):
+    """The songs with all their reasons in words."""
+    return [t | {"why": lang.tell(t["why"] + t["place"])} for t in tracks]
+
+
 def plan(r=None, **kw):
-    return make_plan(Situation(rules=r or rules(), **kw))
+    out, needs = make_plan(Situation(rules=r or rules(), **kw))
+    return told(out), needs
 
 
 def ids(tracks):
@@ -442,7 +453,7 @@ class MoodTest(unittest.IsolatedAsyncioTestCase):
         b.set_guests([1982, 1984, 1950, 1952, 1955])
         verdict(True, True)
         self.assertTrue(await b.regard_guests([waltz, ballad]))
-        self.assertIn("60% bis 1959", b.ask.await_args.args[0])
+        self.assertIn("60% until 1959", b.ask.await_args.args[0])
         self.assertEqual(b.unfit, set())
 
     async def test_lyrics_service_is_not_flooded(self):
@@ -587,7 +598,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_phase_guides_genres_and_wishes(self):
         await self.party.configure({"phase": "dinner", "occasion": "Hochzeit", "details": "wird 40"})
-        self.assertEqual(self.party.brain.occasion, "Hochzeit, wird 40")
+        self.assertEqual(self.party.brain.occasion, "Wedding, wird 40")  # stored in English, whoever chose it
         self.assertEqual(set(self.party.rules.auto_genres(None)[0]), {"dinner", "easy", "soul", "classic"})
         await self.party.wish(song(1, "rock"), "lea")
         self.assertEqual(self.party.state()["waiting"][0]["why"], ["Rock wartet auf eine passende Phase, gerade ist „Essen“"])
@@ -617,7 +628,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.rules.phase = "party"
         with mock.patch.object(FakeBrain, "next_genre", mock.AsyncMock(return_value=("pop", "Alle singen mit.", "1990", "de"))):
             await p._choose_genre("rock")
-        self.assertEqual((p.focus, p.auto[1]), ({"pop": ("1990", "de")}, "Auto-DJ: Alle singen mit. Schwerpunkt 90er, Deutsch"))
+        self.assertEqual((p.focus, lang.tell(p.auto[1])), ({"pop": ("1990", "de")}, "Auto-DJ: Alle singen mit. Schwerpunkt 90er, Deutsch"))
 
     async def test_language_guides_the_auto_dj_only(self):
         p = self.party
@@ -737,7 +748,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
 
     def test_genres_are_sorted_by_name(self):
         names = list(genres_module.sorted_names().values())
-        self.assertEqual(names[-1], rules_module.GENRE_NAMES["other"])
+        self.assertEqual(names[-1], "Sonstiges")
         self.assertEqual(names[:-1], sorted(names[:-1], key=str.casefold))
 
     async def test_count_follows_blocks_and_survives_restart(self):
@@ -835,7 +846,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             self.party.sound_at -= 20
             await self.party.tick()
         self.assertEqual(len(self.party.history), 2)
-        self.assertIn("kein Ton", self.party.error)
+        self.assertIn("kein Ton", lang.tell(self.party.error))
         await self.party.report({"type": "state", "serial": self.party.serial, "position": 6, "duration": 200, "playing": True})
         self.assertEqual((self.party.stalls, self.party.error), (0, ""))
         self.party.paused = True  # the host wants silence
@@ -918,7 +929,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids(p.rest_of_block()), [2, 3, 4])
         p.reorder(["apple:4", "apple:2", "apple:3"])
         self.assertEqual(ids(p.plan()[0]), [4, 2, 3, 9])
-        self.assertIn("Vom DJ an diese Stelle gezogen", p.plan()[0][0]["why"])
+        self.assertIn("Vom DJ an diese Stelle gezogen", told(p.plan()[0])[0]["why"])
         await p.wish(song(5, "rock", bpm=200), "lea")  # does not push a song of the host out
         self.assertEqual(ids(p.rest_of_block()), [4, 2, 3])
         for bad in ([], ["apple:77"], ["apple:4", "apple:2", "apple:9"], None, [1, {}, 2]):
@@ -951,8 +962,8 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         last = [f"apple:{i}" for i in blocks[2]][::-1]
         p.reorder(last)  # the second block of latin, the first one stays as it is
         self.assertEqual(ids(p.plan()[0]), before[:11] + blocks[2][::-1])
-        self.assertNotIn("Vom DJ an diese Stelle gezogen", p.plan()[0][3]["why"])
-        self.assertIn("Vom DJ an diese Stelle gezogen", p.plan()[0][11]["why"])
+        self.assertNotIn("Vom DJ an diese Stelle gezogen", told(p.plan()[0])[3]["why"])
+        self.assertIn("Vom DJ an diese Stelle gezogen", told(p.plan()[0])[11]["why"])
         first = [f"apple:{i}" for i in blocks[0]][::-1]
         p.reorder(first)
         expected = before[:3] + blocks[0][::-1] + blocks[1] + blocks[2][::-1]
@@ -1304,7 +1315,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         p.auto = ("rock", "")
         p.vote("apple:2", "lea", 1)  # a suggestion becomes a wish
         self.assertEqual((ids(p.wishes), ids(p.ideas)), ([2], [1, 3]))
-        self.assertIn("Vorschlag des Auto-DJ, 1 Stimme", " ".join(p.plan()[0][0]["why"] + p.plan()[0][-1]["why"]))
+        self.assertIn("Vorschlag des Auto-DJ, 1 Stimme", " ".join(told(p.plan()[0])[0]["why"] + told(p.plan()[0])[-1]["why"]))
         shown = next(t for t in p.state("lea")["upcoming"] if t["uri"] == "apple:2")
         self.assertEqual((shown["votes"], shown["voted"], shown["downs"], shown["mine"]), (1, True, 0, False))
         p.vote("apple:2", "lea", -1)  # a guest has one vote only
@@ -1420,7 +1431,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             await p._choose_genre("rock")
         self.assertLessEqual(set(ask.await_args.args[0]), {"pop", "ndw", "swing", "discofox"})
         self.assertEqual((p.auto[0], p.focus["pop"]), ("pop", ("", "de")))
-        self.assertIn("Überleitung zum gewünschten Genre Schlager", p.auto[1])
+        self.assertIn("Überleitung zum gewünschten Genre Schlager", lang.tell(p.auto[1]))
         p.auto = ("metal", "")
         await p._start(song(3, "latin", votes=0) | {"pos": 1})
         self.assertIsNone(p.auto)  # chosen for another crowd
@@ -1437,7 +1448,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([t["genre"] for t in p.plan()[0]][:3], ["latin"] * 3)  # the block goes on
         p.settings["autodj"], p.spare, p.ideas = False, [], []
         await p.report({"type": "ended", "serial": p.serial})
-        self.assertIn("Wiederholung", p.current["why"][0])
+        self.assertIn("Wiederholung", lang.tell(p.current["why"][0]))
 
     async def test_skip_waits_for_the_chosen_genre(self):
         p = self.party
@@ -1529,7 +1540,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         await self.party._choose_genre("rock")
         self.assertNotIn("rock", self.party.brain.options)
         self.assertNotIn("metal", self.party.brain.options)  # related
-        self.assertEqual(self.party.auto[1], "Auto-DJ: passt")
+        self.assertEqual(lang.tell(self.party.auto[1]), "Auto-DJ: passt")
 
     async def test_late_genres_alternate(self):
         self.make({"kind": "late", "params": {"every": 1}})
@@ -1537,7 +1548,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch("rules.clock_now", return_value=60):
             await self.party._choose_genre("disco")
         self.assertEqual(self.party.auto[0], "ballermann")
-        self.assertIn("Später am Abend härter", self.party.auto[1])
+        self.assertIn("Später am Abend härter", lang.tell(self.party.auto[1]))
 
     async def test_wishes_wait_for_late_night(self):
         self.make({"kind": "late", "params": {"from": "22:00", "to": "23:00"}})
@@ -1551,6 +1562,115 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.party.history[0]["at"] = time.time() - 7200
         self.party.rules = rules({"kind": "no_repeat", "params": {"hours": 1}}, without=("no_repeat",))
         await self.party.wish(song(1, "rock"), "lea")
+
+
+def used_texts():
+    """Every text for people in the code, English as it stands there."""
+    root, out = Path(__file__).parent, set()
+
+    def literals(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            out.add(node.value)
+        elif isinstance(node, ast.IfExp):
+            literals(node.body)
+            literals(node.orelse)
+        elif isinstance(node, ast.Subscript):
+            literals(node.value)
+        elif isinstance(node, ast.Dict):
+            [literals(v) for v in node.values]
+        elif isinstance(node, ast.Call):
+            [literals(a) for a in node.args]
+
+    for file in root.glob("*.py"):
+        if file.name == Path(__file__).name:
+            continue
+        for node in ast.walk(ast.parse(file.read_text())):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.args:
+                if node.func.id in ("T", "UserError", "word", "number"):
+                    literals(node.args[0])
+                elif node.func.id == "add":  # labels of the facts
+                    literals(node.args[0])
+                elif node.func.id == "N":
+                    [literals(a) for a in node.args[1:]]
+    r = rules_module
+    out |= {*r.GENRE_NAMES.values(), *r.DECADES.values(), *(n for n, _ in r.LANGUAGES.values()), *r.LANGUAGE_NAMES.values(), *r.OCCASIONS}
+    out |= {*(n for n, _ in r.COUNTRIES.values()), *(n for local in r.LOCAL.values() for n, _ in local.values()), *(p[0] for p in r.PHASES.values())}
+    out |= {*(t for group in r.GROUPS.values() for t in group), *(t for kind in r.KINDS.values() for t in kind[1:3])}
+    out |= {p["label"] for kind in r.KINDS.values() for p in kind[3].values()} | {i["params"]["text"] for i in DEFAULT if i["kind"] == "text"}
+    out |= {*brain_module.MOODS.values(), *brain_module.BIRTH_YEARS, "Radio edit", "Remix", "Live version", "Long version", "Folk Music", "Folk-Pop Dance Hits", "Quirky Party Hits"}
+    for file in (root / "web").glob("*"):
+        text = file.read_text()
+        head, _, script = text.partition("<script") if file.suffix == ".html" else ("", "", text if file.suffix == ".js" else "")
+        head = re.sub(r"<style>.*?</style>", "", head, flags=re.S)
+        out |= {t.strip() for t in re.findall(r">([^<>]+)<", head)} | set(re.findall(r' (?:placeholder|aria-label|title)="([^"]+)"', head))
+        for call in re.finditer(r"\b(?:say|many)\(", script):
+            quote, depth, literal = "", 1, ""
+            for c in script[call.end() :]:  # the first argument, for many() all of them
+                if quote:
+                    if c == quote:
+                        quote = ""
+                        out.add(literal)
+                    literal += c
+                elif c == "'":
+                    quote, literal = c, ""
+                else:
+                    depth += (c in "([{") - (c in ")]}")
+                    if not depth or c == "," and depth == 1 and call[0] == "say(":
+                        break
+    return {t for t in out if re.search(r"[A-Za-z]|\d–\d", t)}
+
+
+class LanguageTest(unittest.TestCase):
+    def test_everything_is_translated(self):
+        for code, texts in lang.MESSAGES.items():
+            if code == "en":
+                continue
+            self.assertEqual(sorted(used_texts() - texts.keys()), [], f"missing in locales/{code}.json")
+            self.assertEqual(sorted(texts.keys() - used_texts() ), [], f"no longer used in locales/{code}.json")
+            for english, other in texts.items():
+                self.assertEqual(set(re.findall(r"{\w+}", english)), set(re.findall(r"{\w+}", other)), english)
+
+    def test_the_browser_decides(self):
+        for header, code in {
+            "": "en", "de": "de", "de-AT,de;q=0.9,en;q=0.8": "de", "en-US,en;q=0.9,de;q=0.8": "en", "fr,de;q=0.7,en;q=0.3": "de",
+            "fr-FR": "en", "en;q=0.2,de;q=0.9": "de", "de;q=0,en": "en", "*;q=x": "en",
+        }.items():  # fmt: skip
+            self.assertEqual(lang.choose(header), code, header)
+
+    def test_one_plan_in_two_languages(self):
+        out, _ = make_plan(Situation(rules=rules(), wishes=[song(1, "classic", 100, 2), song(2, "classic", 120)], autodj=False))
+        out = json.loads(json.dumps(out))  # reasons survive being saved
+        german = told(out)
+        lang.current.set("en")
+        try:
+            english = told(out)
+            self.assertEqual(genres_module.sorted_names()["classic"], "Classical")
+            self.assertEqual(str(UserError("“{genre}” exists already", genre="Pop")), "“Pop” exists already")
+        finally:
+            lang.current.set("de")
+        self.assertIn("It is time for Classical, to start with. There are open wishes only for this genre", english[0]["why"])
+        self.assertIn("Klassik ist dran, zum Start. Nur dafür gibt es offene Wünsche", german[0]["why"])
+        self.assertIn("Wish from Lea, 2 votes", english[0]["why"])
+        self.assertIn("Tempo steigt von 100 auf 120 BPM", german[1]["why"])
+
+    def test_rules_are_shown_in_the_language_of_the_reader(self):
+        german = Rules().describe()["items"][-1]["params"]["text"]
+        self.assertIn("Stimmen", german)
+        r = Rules([{"kind": "text", "params": {"text": german}}, {"kind": "text", "params": {"text": "Kein Karneval"}}])
+        self.assertIn("votes", r.texts[0])  # known texts are stored in English, own ones as they are
+        self.assertEqual(r.texts[1], "Kein Karneval")
+
+    def test_sentences(self):
+        self.assertEqual(lang.tell(lang.sentences("sing along!", "", "focus on pop.", "it is late")), "Sing along! Focus on pop. It is late")
+
+    def test_pages(self):
+        for file in (Path(__file__).parent / "web").glob("*.html"):
+            source = file.read_text()
+            german = lang.page(source)
+            self.assertIn('<html lang="de">', german)
+            self.assertEqual(source.partition("<script")[2], german.partition("<script")[2])
+            self.assertEqual((source.count("<"), source.count("\n")), (german.count("<"), german.count("\n")))
+            self.assertEqual('placeholder="Song or artist"' in source, 'placeholder="Lied oder Interpret"' in german)
 
 
 if __name__ == "__main__":

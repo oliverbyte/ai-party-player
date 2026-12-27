@@ -15,6 +15,7 @@ from aiohttp import ClientError
 
 import genres
 from brain import BIRTH_YEARS, IDEAS, MOODS, Brain
+from lang import N, T, join, original, sentences, spellings, tell, word
 from music import MARKET, ROOT, Music, UserError, artist_names, song_key, title_key
 from plan import Need, Situation, by_tempo, fits, genre_tests, make_plan, rank, score, votes
 from rules import (
@@ -66,9 +67,9 @@ PLAIN = re.compile(
     r"uk|us|euro|mono|stereo|the|no|rap|part|parts|pt|inch|digital|new|\d+|(?:digital(?:ly)?)?remaster\w*|explicit|clean|from|feat|with", re.I)
 RADIO_SEARCH = 270_000  # ms, for longer songs it is worth looking for a radio edit
 SHOWN = ("uri", "name", "artists", "cover", "genre", "duration_ms", "bpm", "bpm_guess", "by",
-         "pos", "of", "why")  # fmt: skip
+         "pos", "of")  # fmt: skip
 
-HOME = MARKET.upper() if MARKET.upper() in COUNTRIES else "DE"  # the country for "Automatisch"
+HOME = MARKET.upper() if MARKET.upper() in COUNTRIES else "DE"  # the country for "Automatic"
 # For each property the host can set, "" means that the Auto-DJ decides.
 SETTINGS = {
     "occasion": "",
@@ -114,10 +115,12 @@ def check_settings(new: dict) -> dict:
     for key, value in new.items():
         if key not in SETTINGS:
             continue
+        if key == "occasion" and isinstance(value, str):
+            value = original(value)
         if key == "volume" and type(value) is int:
             value = max(0, min(100, value))
         elif type(value) is not type(SETTINGS[key]) or value not in {"phase": PHASES, "decade": DECADES, "language": LANGUAGES, "country": ["", *COUNTRIES]}.get(key, [value]):
-            raise UserError("Ungültige Einstellung")
+            raise UserError("Invalid setting")
         out[key] = value[:300] if isinstance(value, str) else value
     return out
 
@@ -136,7 +139,7 @@ class Party:
         self.paused = False
         self.forced: str | None = None  # genre the host chose for the next block
         self.chosen: str | None = None  # the same, until that block is over
-        self.auto: tuple[str, str] | None = None
+        self.auto: tuple[str, dict | str] | None = None
         self.kinds: list[dict] = []  # general wishes: genre, decade or language without a song
         self.kind_pause: dict[str, float] = {}
         self.serving: asyncio.Task | None = None
@@ -158,7 +161,7 @@ class Party:
         self.counting: asyncio.Task | None = None
         self.regarding: asyncio.Task | None = None
         self.stock_at = 0.0
-        self.error = ""
+        self.error: dict | str = ""
         self.saved: asyncio.Future | None = None
         self.thinking: asyncio.Task | None = None
         self.focus: dict[str, tuple[str, str]] = {}  # decade and language the Auto-DJ chose, by genre
@@ -249,18 +252,18 @@ class Party:
         """Add an own genre or change one. What the host leaves empty is filled in by the model."""
         key = data.get("key") or ""
         if key and (key not in GENRE_NAMES or key == "other"):
-            raise UserError("Dieses Genre gibt es nicht mehr")
+            raise UserError("This genre no longer exists")
         entry = genres.check(data, key)
         if key and key not in genres.own:
             # A name the host left as it is may still change with the country.
-            name = entry["name"] if entry["name"] != GENRE_NAMES[key] or genres.edits.get(key, {}).get("name") else ""
+            name = entry["name"] if entry["name"] not in spellings(GENRE_NAMES[key]) or genres.edits.get(key, {}).get("name") else ""
             genres.edits[key] = {"name": name, "about": entry["about"]}
             if not name and not entry["about"]:
                 del genres.edits[key]
             self._genres_changed()
             return entry["name"]
         if not key and len(genres.own) >= genres.MOST:
-            raise UserError(f"Mehr als {genres.MOST} eigene Genres gehen nicht")
+            raise UserError("More than {n} genres of your own are not possible", n=genres.MOST)
         if not all(entry[k] for k in ("about", "like", "from", "to", "songs")):
             choices = [g for g in genres.BUILT_IN["GENRE_NAMES"] if g != "other"]
             idea = genres.check(await self.brain.describe_genre(entry["name"], entry["about"], choices) | {"name": entry["name"]}, key)
@@ -296,13 +299,13 @@ class Party:
             self.auto = None if self.auto and self.auto[0] == key else self.auto
             self.skipped.pop(key, None)
         else:
-            raise UserError("Dieses Genre gibt es nicht mehr")
+            raise UserError("This genre no longer exists")
         self._genres_changed()
 
     def block_genre(self, key: str, blocked: bool):
         """Switch a genre off or on, with the rule for that."""
         if key not in GENRE_NAMES:
-            raise UserError("Dieses Genre gibt es nicht mehr")
+            raise UserError("This genre no longer exists")
         items = copy.deepcopy(self.rules.items)
         for rule in [i for i in items if i["kind"] == "block_genres"]:
             rule["params"]["genres"] = [g for g in rule["params"]["genres"] if g != key]
@@ -338,14 +341,14 @@ class Party:
         """Sign up, or change the details later."""
         name = re.sub(r"\s+", " ", name).strip()[:24]
         if not name:
-            raise UserError("Bitte gib deinen Namen ein")
+            raise UserError("Please enter your name")
         if type(year) is not int or not 1920 <= year <= time.localtime().tm_year - 3:
-            raise UserError("Bitte gib deinen Jahrgang an, zum Beispiel 1985")
+            raise UserError("Please enter your year of birth, for example 1985")
         chosen = [g for g in GENRE_NAMES if isinstance(genres, list) and g in genres and g not in NOT_DANCED]
         if not chosen:
-            raise UserError("Bitte kreuz mindestens ein Genre an, zu dem du tanzt")
+            raise UserError("Please tick at least one genre you dance to")
         if guest not in self.guests and len(self.guests) >= 2000:
-            raise UserError("Zu viele Gäste")
+            raise UserError("Too many guests")
         self.guests[guest] = self.guests.get(guest, {"last": 0, "joined": time.time(), "did": {}}) | {"name": name, "year": year, "genres": chosen}
         for t in self.wishes:
             if t["guest"] == guest:
@@ -407,27 +410,27 @@ class Party:
 
     def _guest(self, guest: str) -> dict:
         if guest not in self.guests:
-            raise UserError("Bitte gib zuerst deinen Namen ein")
+            raise UserError("Please enter your name first")
         return self.guests[guest]
 
-    def forbidden(self, track: dict) -> str | None:
+    def forbidden(self, track: dict) -> dict | None:
         """Why the host's settings rule out a song."""
         text = f"{track['artists']} {track['name']}".casefold()
-        for word in (w for rule in self.rules.all("block_words") for w in rule["words"]):
-            if re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text):
-                return f"„{word}“ ist heute gesperrt"
+        for bad in (w for rule in self.rules.all("block_words") for w in rule["words"]):
+            if re.search(rf"(?<!\w){re.escape(bad.casefold())}(?!\w)", text):
+                return T("“{word}” is blocked today", word=bad)
         if rule := self.rules.get("no_far_right"):
             # In the title only as a guest, the names are also ordinary words.
             singers = " ".join([track["artists"], *re.findall(r"\b(?:feat|ft|with|mit)\b.*", track["name"], re.I)]).casefold()
             for artist in rule["artists"]:
                 if re.search(rf"(?<!\w){re.escape(artist.casefold())}(?!\w)", singers):
-                    return f"Songs von {artist} laufen hier nicht"
+                    return T("Songs by {artist} do not play here", artist=artist)
         if track.get("explicit") and (rule := self.rules.get("explicit")):
             if not rule["from"]:
-                return "Explizite Titel sind heute gesperrt"
+                return T("Explicit titles are blocked today")
             start = minutes(rule["from"])
             if (clock_now() - start) % 1440 >= (6 * 60 - start) % 1440:
-                return f"Explizite Titel gehen erst ab {rule['from']} Uhr"
+                return T("Explicit titles are only possible from {time}", time=rule["from"])
         return None
 
     def _suits(self, track: dict, genre: str = "", era: tuple[str, str] | None = None) -> bool:
@@ -572,30 +575,30 @@ class Party:
             for t in self.wishes:
                 if title_key(t["name"]) == title_key(track["name"]):
                     if song_key(t) != song_key(track):
-                        raise UserError(f"„{t['name']}“ von {t['artists']} ist schon gewünscht, stimm dafür ab")
+                        raise UserError("“{song}” by {artist} is on the wish list already, vote for it", song=t["name"], artist=t["artists"])
                     voter = guest or "host"
                     self._did(guest, "downs", -(voter in t.get("downs", [])))
                     t["downs"] = [g for g in t.get("downs", []) if g != voter]
                     if voter in t["votes"]:
-                        raise UserError("Dafür hast du schon gestimmt")
+                        raise UserError("You have already voted for it")
                     t["votes"].append(voter)
                     self._did(guest, "ups")
                     return True
             if self.current and title_key(self.current["name"]) == title_key(track["name"]):
-                raise UserError("Dieser Titel läuft gerade")
+                raise UserError("This title is playing right now")
             repeat = self.rules.get("no_repeat")
             since = time.time() - (repeat["hours"] * 3600 if repeat else 0)
             if any(title_key(t["name"]) == title_key(track["name"]) for t in self.history if t["at"] > since):
-                raise UserError("Dieser Titel lief heute schon")
+                raise UserError("This title has already played today")
             if guest:
                 limit = (self.rules.get("guest_max") or {"n": 1000})["n"]
                 general = sum(k["guest"] == guest and not k["done"] for k in self.kinds)
                 if general + sum(t["guest"] == guest for t in self.wishes) >= limit:
-                    raise UserError(f"Mehr als {limit} offene Wünsche gehen nicht, warte kurz")
+                    raise UserError("More than {n} open wishes are not possible, wait a moment", n=limit)
                 wait = (self.rules.get("guest_wait") or {"minutes": 0})["minutes"]
                 left = who["last"] + wait * 60 - time.time()
                 if left > 0:
-                    raise UserError(f"Dein nächster Wunsch geht in {int(left // 60) + 1} Min.")
+                    raise UserError("You can make your next wish in {n} min", n=int(left // 60) + 1)
             return False
 
         if guest and (reason := self.forbidden(track)):
@@ -609,7 +612,7 @@ class Party:
         if voted:
             self.save()
             return {"voted": True}
-        entry = {k: v for k, v in track.items() if k not in ("why", "pos", "of", "hint")} | {
+        entry = {k: v for k, v in track.items() if k not in ("why", "place", "pos", "of", "hint")} | {
             "genre": genre, "guest": guest, "by": who["name"], "votes": [guest or "host"],
             "at": time.time(),
         }  # fmt: skip
@@ -625,17 +628,17 @@ class Party:
         """A guest names only genre, decade or language. That guides the Auto-DJ, which picks a song on its own."""
         who = self._guest(guest)
         if genre and (genre not in GENRE_NAMES or genre in NOT_DANCED) or decade not in DECADES or language not in LANGUAGES:
-            raise UserError("Das gibt es nicht zur Auswahl")
+            raise UserError("That is not one of the choices")
         if not (genre or decade or language):
-            raise UserError("Wähl mindestens Genre, Jahrzehnt oder Sprache")
+            raise UserError("Choose at least a genre, decade or language")
         if genre and self.rules.blocked(genre):
-            raise UserError(f"{GENRE_NAMES[genre]} ist heute gesperrt")
+            raise UserError("{genre} is blocked today", genre=T(GENRE_NAMES[genre]))
         mine = [k for k in self.kinds if k["guest"] == guest and not k["done"]]
         if any((k["genre"], k["decade"], k["language"]) == (genre, decade, language) for k in mine):
-            raise UserError("Das hast du dir schon gewünscht")
+            raise UserError("You have already wished for that")
         limit = (self.rules.get("guest_max") or {"n": 1000})["n"]
         if len(mine) + sum(t["guest"] == guest for t in self.wishes) >= limit:
-            raise UserError(f"Mehr als {limit} offene Wünsche gehen nicht, warte kurz")
+            raise UserError("More than {n} open wishes are not possible, wait a moment", n=limit)
         self.kinds.append({
             "id": secrets.token_hex(4), "guest": guest, "by": who["name"], "at": time.time(),
             "genre": genre, "decade": decade, "language": language, "avoid": [], "done": "", "tries": 0,
@@ -646,7 +649,7 @@ class Party:
     def withdraw_kind(self, guest: str, key: str):
         kind = next((k for k in self.kinds if k["id"] == key and k["guest"] == guest), None)
         if not kind:
-            raise UserError("Diesen Wunsch gibt es nicht mehr")
+            raise UserError("This wish no longer exists")
         self.kinds.remove(kind)
         self._did(guest, "kinds", -(not kind["done"]))
         self._release(kind)
@@ -671,7 +674,7 @@ class Party:
                 and (not k["language"] or self.brain.speaks(track, k["language"]))
             ):
                 continue
-            k["done"], k["at"] = f"„{track['name']}“ von {track['artists']}", time.time()
+            k["done"], k["at"] = T("“{song}” by {artist}", song=track["name"], artist=track["artists"]), time.time()
             self._release(k)
 
     async def _serve_kinds(self):
@@ -695,16 +698,16 @@ class Party:
             title = title_key(track["name"])
             self.ideas = [t for t in self.ideas if title_key(t["name"]) != title]
             self.spare = [t for t in self.spare if title_key(t["name"]) != title]
-            self.wishes.append({n: v for n, v in track.items() if n not in ("why", "pos", "of", "hint")} | {
+            self.wishes.append({n: v for n, v in track.items() if n not in ("why", "place", "pos", "of", "hint")} | {
                 "guest": None, "by": "", "votes": [KIND + k["id"]], "downs": [], "at": k["at"],
-                "kind": k["id"], "asked": f"{k['by']} wünscht sich {self._kind_name(k)}",
+                "kind": k["id"], "asked": T("{name} wishes for {kind}", name=k["by"], kind=self._kind_name(k)),
             })  # fmt: skip
             self.save()
 
     @staticmethod
-    def _kind_name(k: dict) -> str:
+    def _kind_name(k: dict) -> dict:
         names = GENRE_NAMES.get(k["genre"]), k["decade"] and DECADES[k["decade"]], k["language"] and LANGUAGES[k["language"]][0]
-        return ", ".join(n for n in names if n)
+        return join([T(n) for n in names if n])
 
     def _kinds_of(self, guest: str | None) -> list[dict]:
         """The general wishes of a guest and what became of them, without naming a song that is still to come."""
@@ -714,13 +717,13 @@ class Party:
             if k["guest"] != guest:
                 continue
             if k["done"]:
-                status = f"Wurde berücksichtigt und gespielt: {k['done']}"
+                status = T("Was considered and played: {song}", song=k["done"])
             elif k["id"] in planned:
                 genre = planned[k["id"]]["genre"]
                 waits = self.rules.opens(genre) or self.rules.off_phase(genre)
-                status = "Wartet auf eine passende Phase der Party" if waits else "Der Auto-DJ hat es eingeplant"
+                status = T("Waits for a suitable phase of the party" if waits else "The Auto-DJ has planned it")
             else:
-                status = "Dazu findet der Auto-DJ gerade nichts" if k["tries"] >= 5 else "Der Auto-DJ berücksichtigt es bei der Auswahl"
+                status = T("The Auto-DJ cannot find anything for it right now" if k["tries"] >= 5 else "The Auto-DJ considers it in its choice")
             out.append({"id": k["id"], "name": self._kind_name(k), "status": status, "done": bool(k["done"])})
         return out
 
@@ -784,9 +787,9 @@ class Party:
         self._guest(guest)
         track = next((t for t in self.wishes + self.ideas + self.spare if t["uri"] == uri), None)
         if not track:
-            raise UserError("Dieses Lied wartet nicht mehr")
+            raise UserError("This song is no longer waiting")
         if track.get("guest") == guest:
-            raise UserError("Das ist dein eigener Wunsch")
+            raise UserError("That is your own wish")
         if way is None:
             way = 0 if guest in (track.get("votes") or []) else 1
         ups = [g for g in track.get("votes") or [] if g != guest] + [guest] * (way == 1)
@@ -866,7 +869,7 @@ class Party:
         wanted = [uri for uri in uris if isinstance(uri, str) and uri in planned] if isinstance(uris, list) else []
         at = next((i for i, (_, block) in enumerate(blocks) if wanted and set(wanted) <= set(block)), None)
         if at is None:
-            raise UserError("Der Plan hat sich gerade geändert, bitte noch einmal ziehen")
+            raise UserError("The plan has just changed, please drag again")
         uris = list(dict.fromkeys(wanted + blocks[at][1]))
         if at == 0:
             self.order = uris
@@ -967,13 +970,13 @@ class Party:
                 some = by_tempo(self._best_known([t for t in songs if t["genre"] == best[0]])[:4])
                 # The block can only become more modern from here on.
                 track = min(some, key=lambda t: self._decade(t) or 9999) if rules.modern else some[0]
-                why = f"{GENRE_NAMES[best[0]]} überbrückt, damit es nie still wird. Der Auto-DJ füllt den Block weiter auf"
-                return track | {"pos": 1, "of": 1, "why": [why], "opening": why}
+                why = T("{genre} fills the gap so that it never gets quiet. The Auto-DJ keeps filling up the block", genre=T(GENRE_NAMES[best[0]]))
+                return track | {"pos": 1, "of": 1, "why": [why], "place": [], "opening": why}
         # Nothing new at all, for example without internet access for suggestions.
         old = [t for t in self.history if t["uri"] != now.get("uri") and not self.forbidden(t)]
         if not old:
             return None
-        return old[0] | {"pos": 1, "of": 1, "why": ["Wiederholung, weil gerade kein neuer Song verfügbar ist und es nie still werden soll"]}
+        return old[0] | {"pos": 1, "of": 1, "why": [T("Repeated because no new song is available right now and it should never get quiet")], "place": []}
 
     def _best_known(self, tracks: list[dict]) -> list[dict]:
         """Well-known songs first if the rules ask for it."""
@@ -1070,7 +1073,7 @@ class Party:
 
     def _need_player(self):
         if self.player is None or self.player.closed:
-            raise UserError("Bitte zuerst auf der Leinwand „Musik hier abspielen“ drücken")
+            raise UserError("Please press “Play music here” on the big screen first")
 
     async def skip(self):
         """Go on. The current song keeps playing while the genre just chosen is being searched."""
@@ -1086,7 +1089,7 @@ class Party:
             if self.serial != serial:
                 return  # the song ended meanwhile
         if not self._next():
-            raise UserError("Es ist noch kein nächstes Lied da")
+            raise UserError("There is no next song yet")
         await self.next()
 
     def _searching(self) -> bool:
@@ -1103,8 +1106,8 @@ class Party:
         await self.brain.add_tempo([track])
         same = self.current and self.current["genre"] == genre and self.count < self.rules.most
         pos = self.count + 1 if same else 1
-        why = ["Der DJ hat diesen Song sofort gestartet"]
-        await self._start(track | {"pos": pos, "of": max(pos, min(self.rules.most, 4)), "why": why})
+        why = [T("The DJ started this song at once")]
+        await self._start(track | {"pos": pos, "of": max(pos, min(self.rules.most, 4)), "why": why, "place": []})
 
     async def jump(self, uri: str):
         """Host: go straight to the block that this song is in. Wishes before it are not lost, they are planned anew."""
@@ -1120,9 +1123,9 @@ class Party:
         else:
             first = None
         if not first:
-            raise UserError("Der Plan hat sich gerade geändert, bitte noch einmal versuchen")
+            raise UserError("The plan has just changed, please try again")
         self.forced = None  # the host has changed their mind
-        opening = f"Der DJ ist direkt zu {GENRE_NAMES[first['genre']]} gesprungen"
+        opening = T("The DJ jumped straight to {genre}", genre=T(GENRE_NAMES[first["genre"]]))
         await self._start(first | {"opening": opening, "after": self.current and self.current["genre"], "why": [opening, *first["why"][1:]]})
 
     def skip_block(self, uri: str):
@@ -1130,7 +1133,7 @@ class Party:
         rest = [t["uri"] for t in self.rest_of_block()]
         track = next((t for t in self._ahead()[len(rest) :] if t["uri"] == uri), None)
         if not track:
-            raise UserError("Der Plan hat sich gerade geändert, bitte noch einmal versuchen")
+            raise UserError("The plan has just changed, please try again")
         genre = track["genre"]
         self.skipped[genre] = {"left": SKIP_BLOCKS, "keep": set(rest)}
         if self.forced == genre:
@@ -1140,7 +1143,7 @@ class Party:
         if self.auto and self.auto[0] == genre:
             self.auto = None
         self._hurry()
-        return GENRE_NAMES[genre]
+        return word(GENRE_NAMES[genre])
 
     def _left_out(self, track: dict) -> bool:
         """Whether the host skipped this genre. What is left of the running block still plays."""
@@ -1163,7 +1166,7 @@ class Party:
             self._hurry()
             return
         if self.current and self.current["genre"] == genre:
-            raise UserError(f"{GENRE_NAMES[genre]} läuft gerade schon")
+            raise UserError("{genre} is playing already", genre=T(GENRE_NAMES[genre]))
         self.skipped.pop(genre, None)
         self.forced = self.chosen = genre
         self.focus.pop(genre, None)
@@ -1219,8 +1222,8 @@ class Party:
             await self.next()
         elif kind == "failed":
             self.failures += 1
-            self.error = f"„{self.current['name']}“ nicht abspielbar: {str(msg.get('error'))[:200]}"
-            log.warning(self.error)
+            self.error = T("“{song}” cannot be played: {error}", song=self.current["name"], error=str(msg.get("error"))[:200])
+            log.warning(tell(self.error))
             if self.failures < MOST_FAILURES:
                 await self.next()
             else:  # probably the connection or the sign-in, keep trying
@@ -1229,16 +1232,16 @@ class Party:
     async def save_playlist(self) -> int:
         """Save the songs of the evening to the host's Apple Music library."""
         if not self.music.full:
-            raise UserError("Das geht erst mit Apple-Schlüssel (README.md)")
+            raise UserError("This needs an Apple key (README.md)")
         self._need_player()
         if not self.history:
-            raise UserError("Es lief noch kein Lied")
+            raise UserError("No song has played yet")
         ids = [t["uri"].removeprefix("apple:") for t in self.history]
         self.saved = asyncio.get_running_loop().create_future()
-        name = f"Party {time.strftime('%d.%m.%Y')}"
+        name = f"Party {time.strftime(word('%Y-%m-%d'))}"
         await self._tell(cmd="save", name=name, ids=list(dict.fromkeys(ids)))
         if error := await asyncio.wait_for(self.saved, 20):
-            raise UserError(f"Apple Music: {error[:200]}")
+            raise UserError("Apple Music: {error}", error=error[:200])
         return len(set(ids))
 
     # --- Auto-DJ
@@ -1318,7 +1321,7 @@ class Party:
                 else:  # not the fault of the song, so do not use up one after the other
                     log.warning("No sound for %.0f s, trying the same song again", silent)
                     await self._play(self.current, self.elapsed())
-                    self.error = "Von der Leinwand kommt kein Ton. Lade sie neu und drück dort „Musik hier abspielen“."
+                    self.error = T("There is no sound from the big screen. Reload it and press “Play music here”.")
         ready = [t for t in self.spare if title_key(t["name"]) not in self._played() and self._suits(t)]
         if online and len(ready) < STOCK and now > self.stock_at and (not self.stocking or self.stocking.done()):
             self.stocking = asyncio.create_task(self._fill_stock())
@@ -1393,11 +1396,9 @@ class Party:
                     self.barren.add(need.genre)
                 if not found and need.genre == self.forced:
                     self.forced = self.chosen = None
-                    decade = self.settings["decade"]
-                    decade = f" aus dem Jahrzehnt „{DECADES[decade]}“" if decade else ""
-                    if language := self.settings["language"]:
-                        decade += f" mit der Sprache „{LANGUAGES[language][0]}“"
-                    self.error = f"Keine Lieder für {GENRE_NAMES[need.genre]}{decade} gefunden"
+                    decade, language = self.settings["decade"], self.settings["language"]
+                    wanted = [GENRE_NAMES[need.genre], decade and DECADES[decade], language and LANGUAGES[language][0]]
+                    self.error = T("No songs found for {wanted}", wanted=join([T(w) for w in wanted if w]))
         except EXPIRED as e:
             log.warning("Auto-DJ: %s", e or type(e).__name__)
         except Exception:
@@ -1457,11 +1458,9 @@ class Party:
                 if focus[0] and self._lean(int(focus[0])) < 1:
                     focus[0] = ""  # was on often enough, a mix is better
                 self.focus[genre] = tuple(focus)
-                focus = [name for name in (DECADES[focus[0]], LANGUAGES[focus[1]][0]) if name != DECADES[""]]
-                reason = f"Auto-DJ: {reason}" if reason else ""
-                if focus:
-                    reason = f"{reason.rstrip('. ')}. Schwerpunkt {', '.join(focus)}".lstrip(". ")
-                self._bridge(genre, reason, leads(genre))
+                focus = [T(name) for name in (DECADES[focus[0]], LANGUAGES[focus[1]][0]) if name != DECADES[""]]
+                reason = reason and T("Auto-DJ: {reason}", reason=reason)
+                self._bridge(genre, sentences(reason, focus and T("Focus on {focus}", focus=join(focus))), leads(genre))
                 return True
         options, later = choose(options, tests[at + 1 :])
         rule = later or rule
@@ -1471,13 +1470,13 @@ class Party:
             if late:
                 rule = "late"
             self.focus.pop(best, None)
-            self._bridge(best, f"Entschieden hat die Regel „{title(rule)}“" if rule else "", leads(best))
+            self._bridge(best, T("Decided by the rule “{rule}”", rule=title(rule)) if rule else "", leads(best))
         return best is not None
 
-    def _bridge(self, genre: str, reason: str, targets: list[str]):
+    def _bridge(self, genre: str, reason: dict | str, targets: list[str]):
         """Plan the genre as the next one, as a transition if guests wait for one that does not fit yet."""
         if targets:
-            reason = f"Überleitung zum gewünschten Genre {GENRE_NAMES[targets[0]]}. {reason}"
+            reason = sentences(T("Leads over to {genre}, which guests wish for", genre=T(GENRE_NAMES[targets[0]])), reason)
             if genre == "pop" and targets[0] in HOMELY and self.brain.country in GERMAN_SPEAKING:
                 self.focus[genre] = self.focus.get(genre, ("", ""))[0], "de"
         self.auto = genre, reason
@@ -1528,12 +1527,12 @@ class Party:
                 return found
         for query in SEARCHES.get(genre, []):
             if lacking() > 0:
-                add(await self._pick(await self.music.search(query, not urgent), "passt zum Genre", need, used, lacking(), stars))
+                add(await self._pick(await self.music.search(query, not urgent), T("suits the genre"), need, used, lacking(), stars))
         if lacking() <= 0:
             return found
         for songs, hint in (
-            (self.music.hits(), "passt zum Genre"),
-            (None, "aus den aktuellen Charts"),
+            (self.music.hits(), T("suits the genre")),
+            (None, T("from the current charts")),
         ):
             if lacking() > 0:
                 songs = await self.music.charts(self.brain.country) if songs is None else songs
@@ -1617,7 +1616,7 @@ class Party:
         return found[0] if found else track
 
     def _welcome(self, track: dict) -> bool:
-        season = self.settings["occasion"] == "Weihnachtsfeier" or not SEASON.search(
+        season = self.settings["occasion"] == "Christmas party" or not SEASON.search(
             f"{track['name']} {track.get('apple_genre') or ''}"
         )
         return season and not self.forbidden(track)
@@ -1683,87 +1682,85 @@ class Party:
                 return dict(await self.best_version(t, patient)) | {"hint": track["hint"]}
         return None
 
-    def _hint(self, idea: dict) -> str:
+    def _hint(self, idea: dict) -> dict | str:
         group = idea.get("group")
         if type(group) is int and 0 <= group < len(BIRTH_YEARS) and self.brain.shares()[group]:
-            return f"passt zu den Jahrgängen {BIRTH_YEARS[group]}"
+            return T("suits guests born {years}", years=T(BIRTH_YEARS[group]))
         return ""
 
     # --- what the pages show
 
-    def facts(self, t: dict, opening: str = "", after: str | None = None) -> list[dict]:
+    def facts(self, t: dict, opening: dict | str = "", after: str | None = None) -> list[dict]:
         """Every reason for a song, by topic, for the host."""
         brain, rules, uri, genre = self.brain, self.rules, t["uri"], t["genre"]
-        name, wished = GENRE_NAMES[genre], votes(t) > 0
+        name, wished = T(GENRE_NAMES[genre]), votes(t) > 0
         out = []
 
         def add(label: str, *parts):
-            if text := ". ".join(p[0].upper() + p[1:].rstrip(". ") for p in parts if p):
-                out.append({"label": label, "text": text})
+            if any(parts):
+                out.append({"label": T(label), "text": sentences(*parts)})
 
-        def source(value: str, wanted: str, focus: str, names: dict) -> str:
+        def source(value: bool, wanted: str, focus: str, names: dict) -> dict:
             """Where the target for decade or language comes from, and whether the song meets it."""
             if not (wanted or focus):
-                return "keine Vorgabe, steht auf „Automatisch“"
-            target = f"im DJ-Pult gewählt: {names[wanted]}" if wanted else f"Schwerpunkt des Auto-DJ für diesen Block: {names[focus]}"
-            if value:
-                return target
-            return target + (", gilt aber nicht für Wünsche" if wished else ", dieser Song weicht davon ab")
+                return T("No requirement, it is set to “Automatic”")
+            target = T("Chosen at the DJ desk: {choice}" if wanted else "Focus of the Auto-DJ for this block: {choice}", choice=T(names[wanted or focus]))
+            miss = T("but that does not apply to wishes" if wished else "this song differs from it")
+            return target if value else join([target, miss])
 
-        why = [w for w in t.get("why") or [] if w != opening]
-        chosen = [w for w in why if "BPM" not in w and "Tempo" not in w and "gezogen" not in w]
-        add("Auswahl", *chosen)
-        phase = PHASES[rules.phase][0]
+        add("Selection", *[w for w in t.get("why") or [] if w != opening])
+        phase = T(PHASES[rules.phase][0])
         if not rules.phase:
-            add("Phase", "Automatisch, der Auto-DJ schätzt die Stimmung selbst ein")
-        elif rules.suits_phase(genre):
-            add("Phase", f"{name} passt zu „{phase}“")
+            add("Phase", T("Automatic, the Auto-DJ judges the mood itself"))
         else:
-            add("Phase", f"{name} gehört eigentlich nicht zu „{phase}“")
+            add("Phase", T("{genre} suits “{phase}”" if rules.suits_phase(genre) else "{genre} does not really belong to “{phase}”", genre=name, phase=phase))
         fans = self.dancers()[genre]
-        fans = f"{fans} {'Gast tanzt' if fans == 1 else 'Gäste tanzen'} garantiert dazu" if fans else ""
-        add("Genre", name if name not in opening else "", opening, fans)
+        add("Genre", "" if opening else name, opening, fans and N(fans, "{n} guest surely dances to it", "{n} guests surely dance to it"))
         if after and after != genre and after in GENRE_NAMES:
             crowd = [g for g in self.guests.values() if after in g.get("genres", [])]
-            both = sum(genre in g["genres"] for g in crowd)
+            both, before = sum(genre in g["genres"] for g in crowd), T(GENRE_NAMES[after])
             good = rules.suits_crowd(after, genre, native=True)
             add(
-                "Publikum",
-                f"{name} {'passt zu' if good else 'passt nicht ideal zu'} denen, die davor zu {GENRE_NAMES[after]} getanzt haben",
-                f"{both} von {len(crowd)} Gästen, die zu {GENRE_NAMES[after]} tanzen, mögen auch {name}" if crowd else "",
+                "Audience",
+                T("{genre} suits those who danced to {before}" if good else "{genre} is not ideal for those who danced to {before}", genre=name, before=before),
+                crowd and T("{n} of {all} guests who dance to {before} also like {genre}", n=both, all=len(crowd), before=before, genre=name),
             )
         focus = self.focus.get(genre, ("", ""))
         decade, wanted = brain.decade_of(t), self.settings["decade"]
         year = brain.years.get(uri)
-        shown = f"{year} erschienen, {DECADES[decade]}" if year and decade else f"vermutlich {DECADES[decade]}" if decade else "Erscheinungsjahr unbekannt"
-        add("Jahrzehnt", shown, source(decade == (wanted or focus[0]), wanted, focus[0], DECADES))
+        era = decade and T(DECADES[decade])
+        shown = T("Released in {year}, {decade}", year=year, decade=era) if year and era else T("Probably {decade}", decade=era) if era else T("Year of release unknown")
+        add("Decade", shown, source(decade == (wanted or focus[0]), wanted, focus[0], DECADES))
         code, wanted = brain.languages.get(uri, ""), self.settings["language"]
-        shown = LANGUAGE_NAMES.get(code, f"Sprache „{code}“") if code else "Sprache unbekannt"
-        add("Sprache", shown, source(brain.speaks(t, wanted or focus[1]), wanted, focus[1], {k: n for k, (n, _) in LANGUAGES.items()}))
+        shown = T(LANGUAGE_NAMES[code]) if code in LANGUAGE_NAMES else T("Language “{code}”", code=code) if code else T("Language unknown")
+        add("Language", shown, source(brain.speaks(t, wanted or focus[1]), wanted, focus[1], {k: n for k, (n, _) in LANGUAGES.items()}))
         born, first = self._born(), brain.year_of(t)
         if born and first:
             known = self._grew_up(first)
-            text = f"{known} von {len(born)} {'Gast kennt' if len(born) == 1 else 'Gästen kennen'} Songs aus dieser Zeit von klein auf"
-            classic = "zeitloser Hit, wird heute noch viel gehört" if known * 3 < len(born) and (brain.ranks.get(uri) or 0) >= EVERGREEN else ""
-            add("Jahrgänge", text, classic)
+            classic = known * 3 < len(born) and (brain.ranks.get(uri) or 0) >= EVERGREEN
+            add(
+                "Years of birth",
+                T("{n} of {all} guests have known songs from this time since they were young", n=known, all=len(born)),
+                classic and T("A timeless hit that is still heard a lot today"),
+            )
         mood = brain.moods.get(uri, "")
-        sad = "kommt trotzdem, weil es ein Wunsch ist" if wished and rules.too_sad(mood, genre) else ""
-        add("Stimmung", MOODS.get(mood, "noch nicht bekannt"), sad)
+        add("Mood", T(MOODS.get(mood, "not known yet")), wished and rules.too_sad(mood, genre) and T("It plays anyway because it is a wish"))
         peak, rank = brain.peaks.get(uri), brain.ranks.get(uri)
         moment = brain.hits.moment(rules.phase)
         count, total = brain.hits.count(t, moment)
-        what = {"party": "Partys", "honour": "Hochzeitstanz und Engtanz", "quiet": "Empfang und Essen", "kids": "Kinderpartys"}[moment]
+        what = T({"party": "parties", "honour": "first dances and slow dancing", "quiet": "receptions and dinners", "kids": "children’s parties"}[moment])
         if total:
-            text = f"in {count} von {total} öffentlichen Playlists für {what}" if count else f"in keiner von {total} öffentlichen Playlists für {what}"
+            text = T("In {n} of {all} public playlists for {what}" if count else "In none of {all} public playlists for {what}", n=count, all=total, what=what)
         else:
-            text = f"Party-Playlists werden noch ausgewertet, beste Chartplatzierung etwa Platz {peak}" if peak else ""
-        add("Beliebtheit", text, f"bei Deezer insgesamt {rank / 10_000:.0f} von 100" if rank else "", "" if text or rank else "nicht bekannt")
-        cover = brain.originals.get(uri)
-        add("Original", f"{'Neue Dance-Version eines alten Hits' if self._remake(t, genre) else 'Cover'}, im Original von {cover}" if cover else "kein Cover bekannt")
-        version = "Radio Edit" if radio_edit(t) else "Remix" if foreign_mix(t) else "Live-Version" if LIVE.search(t["name"]) else "lange Fassung" if LONG.search(t["name"]) else ""
-        add("Version", version)
-        place = f"Song {t['pos']} im Block, höchstens {rules.most}" if t.get("pos") else ""
-        add("Reihenfolge", place, *[w for w in why if w not in chosen])
+            text = peak and T("Party playlists are still being counted, best chart position about {n}", n=peak)
+        add("Popularity", text, rank and T("{n} of 100 at Deezer overall", n=round(rank / 10_000)), not (text or rank) and T("not known"))
+        if cover := brain.originals.get(uri):
+            add("Original", T("New dance version of an old hit, originally by {artist}" if self._remake(t, genre) else "Cover, originally by {artist}", artist=cover))
+        else:
+            add("Original", T("not known to be a cover"))
+        version = "Radio edit" if radio_edit(t) else "Remix" if foreign_mix(t) else "Live version" if LIVE.search(t["name"]) else "Long version" if LONG.search(t["name"]) else ""
+        add("Version", version and T(version))
+        add("Order", t.get("pos") and T("Song {n} in the block, {most} at most", n=t["pos"], most=rules.most), *t.get("place") or [])
         return out
 
     def active(self) -> int:
@@ -1780,7 +1777,8 @@ class Party:
 
         def show(t: dict) -> dict:
             return {k: t.get(k) for k in SHOWN} | {
-                "decade": DECADES[d] if (d := self.brain.decade_of(t, sure=True)) else "",
+                "why": [*(t.get("why") or []), *(t.get("place") or [])],
+                "decade": T(DECADES[d]) if (d := self.brain.decade_of(t, sure=True)) else "",
                 "votes": votes(t), "downs": len(t.get("downs") or []),
                 "down": guest in (t.get("downs") or []), "wished": bool(t.get("votes")),
                 "voted": guest in (t.get("votes") or []), "mine": bool(guest) and t.get("guest") == guest,
@@ -1802,23 +1800,23 @@ class Party:
         for t in sorted(self.wishes, key=rank):
             if t["uri"] not in planned and not t.get("kind"):
                 opens = self.rules.opens(t["genre"])
-                name = GENRE_NAMES[t["genre"]]
-                why = (
-                    f"Der DJ hat {name} für die nächsten Blöcke übersprungen" if self._left_out(t)
-                    else f"Regel „{title('late')}“: {name} läuft erst ab {opens} Uhr" if opens
-                    else f"{name} wartet auf eine passende Phase, gerade ist „{PHASES[self.rules.phase][0]}“"
-                    if self.rules.off_phase(t["genre"])
-                    else f"{name} passt gerade nicht zu denen, die tanzen. Der Auto-DJ leitet erst dorthin über"
-                    if self.current and not self.rules.suits_crowd(self.current["genre"], t["genre"], self._native(self.current))
-                    else f"Kommt im nächsten {name}-Block, vorher ist ein anderes Genre dran"
+                current = self.current and self.current["genre"]
+                why = T(
+                    "The DJ skipped {genre} for the next blocks" if self._left_out(t)
+                    else "Rule “{rule}”: {genre} only plays from {time}" if opens
+                    else "{genre} waits for a suitable phase, right now it is “{phase}”" if self.rules.off_phase(t["genre"])
+                    else "{genre} does not suit those who are dancing now. The Auto-DJ leads over to it first"
+                    if current and not self.rules.suits_crowd(current, t["genre"], self._native(self.current))
+                    else "Comes in the next block of {genre}, another genre is on before that",
+                    genre=T(GENRE_NAMES[t["genre"]]), rule=title("late"), time=opens, phase=T(PHASES[self.rules.phase][0]),
                 )  # fmt: skip
                 waiting.append(show(t) | {"why": [why], "opens": opens})
                 if facts:
-                    waiting[-1]["facts"] = self.facts(t | {"why": [why], "pos": None})
+                    waiting[-1]["facts"] = self.facts(t | {"why": [why], "place": [], "pos": None})
         current = show(self.current) if self.current else None
         if current:  # in short for the guests: why this song, why this genre
             opening = self.current.get("opening") or ""
-            song = [w for w in self.current.get("why") or [] if w != opening and "BPM" not in w and "Tempo" not in w]
+            song = [w for w in self.current.get("why") or [] if w != opening]
             current["reasons"] = [*song, *([opening] if opening else [])]
         if current and facts:
             current["facts"] = self.facts(self.current, self.current.get("opening", ""), self.current.get("after"))
@@ -1828,7 +1826,7 @@ class Party:
                 if t["genre"] != current["genre"] or t["pos"] != current["of"] + 1:
                     break
                 current["of"] += 1
-        return {
+        return tell({
             "current": current,
             "position": self.elapsed(),
             "duration": self.duration,
@@ -1838,9 +1836,9 @@ class Party:
             "preview": not self.music.full,
             "most": self.rules.most,
             "genres": genres.sorted_names(),
-            "occasion": self.settings["occasion"],
-            "phase": PHASES[self.settings["phase"]][0] if self.settings["phase"] else "",
-            "decade": DECADES[self.settings["decade"]] if self.settings["decade"] else "",
+            "occasion": T(self.settings["occasion"]),
+            "phase": T(PHASES[self.settings["phase"]][0]) if self.settings["phase"] else "",
+            "decade": T(DECADES[self.settings["decade"]]) if self.settings["decade"] else "",
             "searching": bool(needs) and (online and self.settings["autodj"] or bool(self.chosen)),
             "upcoming": upcoming,
             "waiting": waiting,
@@ -1850,4 +1848,4 @@ class Party:
             # Without genres the guest is asked again.
             "name": who.get("name") if who.get("genres") else None,
             "profile": {k: who.get(k) for k in ("name", "year", "genres")} if who else None,
-        }
+        })

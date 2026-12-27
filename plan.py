@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from lang import N, T, join, sentences
 from music import artist_names
 from rules import DECADES, GENRE_NAMES, QUIET_PHASES, Rules, choose, harsh, related, title
 
@@ -27,7 +28,7 @@ class Situation:
     over: bool = False  # the running block has to end, its time has passed
     forced: str | None = None  # genre chosen by the host
     chosen: bool = False  # the host chose the genre of the running block
-    auto: tuple[str, str] | None = None  # genre the Auto-DJ would choose next, and why
+    auto: tuple[str, dict | str] | None = None  # genre the Auto-DJ would choose next, and why
     autodj: bool = True
     played: list[str] = field(default_factory=list)  # genres of the evening, latest last
     dancers: Counter = field(default_factory=Counter)  # guests who surely dance, by genre
@@ -64,21 +65,17 @@ def score(track: dict) -> int:
     return votes(track) - len(track.get("downs") or [])
 
 
-def count(track: dict) -> str:
-    against = len(track.get("downs") or [])
-    return amount(votes(track), "Stimme", "Stimmen") + (f" dafür, {against} dagegen" if against else "")
+def count(track: dict) -> dict:
+    n, against = votes(track), len(track.get("downs") or [])
+    return T("{n} for it, {downs} against", n=n, downs=against) if against else N(n, "{n} vote", "{n} votes")
 
 
 def rank(track: dict):
     return -score(track), track.get("at", 0)
 
 
-def amount(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
-def tempo(track: dict) -> str:
-    return f"{'ca. ' if track.get('bpm_guess') else ''}{track['bpm']:.0f} BPM"
+def tempo(track: dict) -> dict:
+    return T("approx. {n} BPM" if track.get("bpm_guess") else "{n} BPM", n=round(track["bpm"]))
 
 
 def fits(track: dict, floor: float | None, since: int | None = None, decade: int | None = None) -> bool:
@@ -112,7 +109,7 @@ def genre_tests(
 
 
 def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
-    """All songs to come, each with "pos", "of" and "why", and what is missing."""
+    """All songs to come, each with "pos" and "of", the reasons in "why", those for its place in "place", and what is missing."""
     rules = s.rules
     songs = {
         "song_votes": lambda t: -score(t),
@@ -137,7 +134,7 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
     def arranged(tracks: list[dict]) -> list[dict]:
         return sorted(tracks, key=lambda t: tuple(orders[k](t) for k in order_rules))
 
-    def fill(genre: str, done: int, floor: float | None, opening: str, asked: bool = False, order=None) -> int:
+    def fill(genre: str, done: int, floor: float | None, opening: dict | str, asked: bool = False, order=None) -> int:
         """Add the (rest of the) block, return how many songs it got.
 
         A genre the host asked for is filled up completely, even with the Auto-DJ switched off.
@@ -208,46 +205,45 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
         scarce = len(mine) > len(chosen) + len(slow)
         last, total = start, done + len(block)
         for i, t in enumerate(block):
-            why = [opening] if i == 0 and opening else []
+            why, place = [opening] if i == 0 and opening else [], []
             if t in fillers or t in fixed and not votes(t):
-                text = "Auto-DJ füllt den Block auf"
-                if "song_known" in song_rules and s.fame(t) >= FAMOUS:
-                    text += " mit einem sehr beliebten Song"
-                why.append(f"{text}, {t['hint']}" if t.get("hint") else text)
+                famous = "song_known" in song_rules and s.fame(t) >= FAMOUS
+                text = T("The Auto-DJ fills up the block with a very popular song" if famous else "The Auto-DJ fills up the block")
+                why.append(join([text, t.get("hint")]))
             else:
-                text = f"{'Wunsch von ' + t['by'] if t.get('by') else 'Vorschlag des Auto-DJ'}, {count(t)}"
+                text = T("Wish from {name}, {votes}", name=t["by"], votes=count(t)) if t.get("by") else T("Suggestion of the Auto-DJ, {votes}", votes=count(t))
                 if t.get("asked"):
-                    text = f"Auto-DJ hat ihn ausgesucht, denn {t['asked']}"
+                    text = T("Picked by the Auto-DJ because {reason}", reason=t["asked"])
                 if scarce and song_rules:
-                    text += f", im Block nach Regel „{title(song_rules[0])}“"
+                    text = join([text, T("in this block by the rule “{rule}”", rule=title(song_rules[0]))])
                 why.append(text)
             if t in by_host:
-                why.append("Vom DJ an diese Stelle gezogen")
+                place.append(T("Moved here by the DJ"))
                 if t.get("bpm"):
-                    why.append(tempo(t))
+                    place.append(tempo(t))
             elif rules.modern and era and (s.decade(t) or 0) > era:
-                why.append(f"Block wird moderner: von den {DECADES[str(era)]}n zu den {DECADES[str(s.decade(t))]}n" + (f", {tempo(t)}" if t.get("bpm") else ""))
+                step = T("The block gets more modern: from the {old} to the {new}", old=T(DECADES[str(era)]), new=T(DECADES[str(s.decade(t))]))
+                place.append(join([step, t.get("bpm") and tempo(t)]))
             elif not t.get("bpm"):
                 if rules.modern:
-                    why.append("Tempo noch unbekannt")
+                    place.append(T("Tempo not known yet"))
                 elif rules.rising:
-                    why.append("Tempo noch unbekannt, deshalb am Ende des Blocks")
+                    place.append(T("Tempo not known yet, so at the end of the block"))
             elif not rules.rising:
-                why.append(tempo(t))
-                if order_rules and len(block) > 1:
-                    why[-1] += f", Reihenfolge nach Regel „{title(order_rules[0])}“"
+                by = order_rules and len(block) > 1 and T("order by the rule “{rule}”", rule=title(order_rules[0]))
+                place.append(join([tempo(t), by]))
             elif last is None:
-                first = ("ältester Song zum Einstieg" if rules.modern else "langsamster Song zum Einstieg") if len(block) > 1 else "gibt das Tempo vor"
-                why.append(f"{tempo(t)}, {first}")
+                first = T("sets the tempo" if len(block) < 2 else "oldest song to start with" if rules.modern else "slowest song to start with")
+                place.append(join([tempo(t), first]))
             elif t["bpm"] > last:
-                why.append(f"Tempo steigt von {last:.0f} auf {tempo(t)}")
+                place.append(T("Tempo rises from {old} to {new}", old=round(last), new=tempo(t)))
             elif t["bpm"] == last:
-                why.append(f"Tempo bleibt bei {tempo(t)}")
+                place.append(T("Tempo stays at {tempo}", tempo=tempo(t)))
             else:
-                why.append(f"{tempo(t)}, etwas langsamer, weil nichts Schnelleres da ist")
+                place.append(join([tempo(t), T("a little slower because there is nothing faster")]))
             last = t.get("bpm") or last
             era = s.decade(t) or era
-            out.append(t | {"pos": done + i + 1, "of": total, "why": why, "opening": opening, "after": before if opening else None})
+            out.append(t | {"pos": done + i + 1, "of": total, "why": why, "place": place, "opening": opening, "after": before if opening else None})
         used = {t["uri"] for t in block}
         wishes = [t for t in wishes if t["uri"] not in used]
         ideas = [t for t in ideas if t["uri"] not in used]
@@ -261,8 +257,8 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
 
     while len(out) < HORIZON:
         apart = rules.get("no_same_genre") is not None
-        name = GENRE_NAMES.get(genre, "")
-        before = f"nach {amount(done, 'Song', 'Songs')} {name} wird gewechselt" if genre and done else "zum Start"
+        change = T("after {songs} of {genre}", songs=N(done, "{n} song", "{n} songs"), genre=T(GENRE_NAMES.get(genre, "")))
+        before = change if genre and done else T("to start with")
         others = list(dict.fromkeys(t["genre"] for t in wishes if t["genre"] != genre or not apart))
         asked = bool(forced)
         last = out[-1] if out else s.current
@@ -272,23 +268,24 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             fitting = fitting or others
         waiting, others = len(others) - len(fitting), fitting
         if forced:
-            new, reason = forced, f"Der DJ hat {GENRE_NAMES[forced]} gewählt"
+            new, reason = forced, T("The DJ chose {genre}", genre=T(GENRE_NAMES[forced]))
             forced = None
         elif others:
             tests = [(k, f) for k, f in genre_tests(rules, genre, wishes, played, s.dancers) if f]
             best, rule = choose(others, tests)
             new = best[0]
-            reason = f"{GENRE_NAMES[new]} ist dran, {before}. "
             if rule == "genre_votes":
                 total = sum(score(t) for t in [t for t in wishes if t["genre"] == new][: rules.most])
-                reason += f"Entschieden hat die Regel „{title(rule)}“ mit {amount(total, 'Stimme', 'Stimmen')}"
+                detail = T("Decided by the rule “{rule}” with {votes}", rule=title(rule), votes=N(total, "{n} vote", "{n} votes"))
             elif rule == "genre_dance":
-                reason += f"Entschieden hat die Regel „{title(rule)}“: {amount(s.dancers[new], 'Gast', 'Gäste')}"
+                detail = T("Decided by the rule “{rule}”: {guests}", rule=title(rule), guests=N(s.dancers[new], "{n} guest", "{n} guests"))
             elif rule:
-                reason += f"Entschieden hat die Regel „{title(rule)}“"
+                detail = T("Decided by the rule “{rule}”", rule=title(rule))
+            elif len(others) > 1:
+                detail = T("In a tie")
             else:
-                only = "Die anderen gewünschten Genres passen nicht direkt danach" if waiting else "Nur dafür gibt es offene Wünsche"
-                reason += only if len(others) == 1 else "Bei Gleichstand"
+                detail = T("The other genres wished for do not fit directly after it" if waiting else "There are open wishes only for this genre")
+            reason = sentences(T("It is time for {genre}, {reason}", genre=T(GENRE_NAMES[new]), reason=before), detail)
         elif s.autodj:
             if s.auto and not auto:
                 break  # planned already, choosing another one now would replace it
@@ -298,10 +295,10 @@ def make_plan(s: Situation) -> tuple[list[dict], list[Need]]:
             if not any(t["genre"] == auto[0] for t in ideas + wishes):
                 needs.append(Need(auto[0], songs=min(rules.most, max(rules.least, 4))))
                 break
-            new, reason = auto[0], f"{GENRE_NAMES[auto[0]]} ist dran, {before}. {auto[1]}".strip()
+            new, reason = auto[0], sentences(T("It is time for {genre}, {reason}", genre=T(GENRE_NAMES[auto[0]]), reason=before), auto[1])
             auto = None
         elif wishes:
-            new, reason = genre, f"{name} geht weiter, weil nichts anderes gewünscht ist"
+            new, reason = genre, T("{genre} goes on because nothing else is wished for", genre=T(GENRE_NAMES[genre]))
         else:
             break
         if got := fill(new, 0, None, reason, asked):

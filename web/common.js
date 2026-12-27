@@ -1,4 +1,8 @@
 export const $ = id => document.getElementById(id);
+const MESSAGES = await fetch('/api/locale').then(r => r.json()).catch(() => ({}));
+/* The English text in the language of the browser, with the values put in. */
+export const say = (text, values = {}) => (MESSAGES[text] ?? text).replace(/{(\w+)}/g, (all, key) => values[key] ?? all);
+export const many = (n, one, more) => say(n === 1 ? one : more, { n });
 export const GENRES = await fetch('/api/genres').then(r => r.json()).catch(() => ({}));
 
 export async function api(path, body) {
@@ -6,14 +10,14 @@ export async function api(path, body) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `Fehler ${res.status}`), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || say('Error {n}', { n: res.status })), { status: res.status });
   return data;
 }
 
 export async function run(action) {
   $('msg').textContent = '';
   try { await action(); } catch (e) {
-    $('msg').textContent = e instanceof TypeError ? 'Server nicht erreichbar' : e.message;
+    $('msg').textContent = e instanceof TypeError ? say('The server cannot be reached') : e.message;
   }
 }
 
@@ -33,16 +37,16 @@ export function setGenres(names) {
 export async function getState(query = '') {
   const s = await api('/api/state' + query).catch(e => {
     // The address of the party is no longer valid, a new party has begun.
-    if (e.status === 404) document.body.replaceChildren(el('main', {}, el('h1', { textContent: 'Diese Party ist vorbei' }),
-      el('p', { textContent: 'Scann den aktuellen QR-Code, um bei der nächsten mitzumachen.' })));
+    if (e.status === 404) document.body.replaceChildren(el('main', {}, el('h1', { textContent: say('This party is over') }),
+      el('p', { textContent: say('Scan the current QR code to join the next one.') })));
     throw e;
   });
   setGenres(s.genres);
   return s;
 }
 
-export const clock = at => new Date(at * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-export const bpm = t => t.bpm ? `${t.bpm_guess ? 'ca. ' : ''}${Math.round(t.bpm)} BPM` : '';
+export const clock = at => new Date(at * 1000).toLocaleTimeString(navigator.language, { hour: 'numeric', minute: '2-digit' });
+export const bpm = t => t.bpm ? say(t.bpm_guess ? 'approx. {n} BPM' : '{n} BPM', { n: Math.round(t.bpm) }) : '';
 
 export function song(t, ...actions) {
   const img = el('img', { alt: '' });
@@ -58,7 +62,7 @@ export function blocks(tracks, show) {
   let genre = null;
   tracks.forEach((t, i) => {
     if (i === 0 || t.genre !== genre || t.pos === 1) {
-      out.push(el('li', { className: 'block', textContent: `${GENRES[t.genre]}${t.pos > 1 ? ' (läuft weiter)' : ''}` }));
+      out.push(el('li', { className: 'block', textContent: t.pos > 1 ? say('{genre} (goes on)', { genre: GENRES[t.genre] }) : GENRES[t.genre] }));
     }
     genre = t.genre;
     out.push(show(t));
