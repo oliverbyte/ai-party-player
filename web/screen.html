@@ -30,7 +30,16 @@
   .dim { font-size: .9em; }
   #start { position: fixed; right: 1.2em; top: 1.2em; }
   #alert { position: fixed; left: 50%; top: 1em; translate: -50% 0; background: var(--card); margin: 0; }
+  /* Soft lights that drift slowly behind everything. Only transforms move, which costs hardly any power. */
+  #lights { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  #lights i { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; animation: drift 46s ease-in-out infinite alternate; will-change: transform; }
+  #lights i:nth-child(1) { left: -30vmax; top: -45vmax; background: radial-gradient(closest-side, #ffb45430, #ffb45412 50%, #ffb45400); --x: 45vw; --y: 30vh; }
+  #lights i:nth-child(2) { right: -35vmax; top: -20vmax; background: radial-gradient(closest-side, #a04a8c42, #a04a8c18 50%, #a04a8c00); --x: -40vw; --y: 35vh; animation-duration: 61s; animation-delay: -20s; }
+  #lights i:nth-child(3) { left: 5vw; bottom: -60vmax; background: radial-gradient(closest-side, #5a4bb03d, #5a4bb016 50%, #5a4bb000); --x: 35vw; --y: -30vh; animation-duration: 73s; animation-delay: -45s; }
+  @keyframes drift { to { transform: translate(var(--x), var(--y)) scale(1.2); } }
+  @media (prefers-reduced-motion: reduce) { #lights i { animation: none; } }
 </style>
+<div id="lights" aria-hidden="true"><i></i><i></i><i></i></div>
 <main>
   <div><p id="kicker" class="label"></p><h1 id="genre"><span id="genre-name"></span> <span id="decade"></span></h1></div>
   <div id="current"><img id="cover" alt=""><div><h2 id="title"></h2><p id="artist" class="dim"></p><div id="progress"><div></div></div></div></div>
