@@ -243,6 +243,11 @@
     "params": {}
   },
   {
+    "kind": "version_mixed",
+    "on": true,
+    "params": {}
+  },
+  {
     "kind": "version_radio",
     "on": true,
     "params": {}

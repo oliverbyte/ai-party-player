@@ -58,6 +58,7 @@ EXPIRED = (UserError, ClientError, TimeoutError)
 # "Live Is Life" is not a live version.
 FAKE = re.compile(r"[-(\[].*\b(karaoke|instrumental|demo|cover|tribute|sped up|slowed)\b", re.I)
 LIVE = re.compile(r"[-(\[].*\b(live|acoustic|akustik|unplugged)\b", re.I)
+MIXED = re.compile(r"[-(\[].*\bmixed\b", re.I)  # cut out of a DJ mix
 RADIO = re.compile(r"[-(\[].*\b(radio|single)\s+(edit|mix|version|cut)\b", re.I)
 LONG = re.compile(r"[-(\[].*\b(extended|club mix|mixed|remix|rework|bootleg|mashup|12\s*(\"|''|inch)|maxi)", re.I)
 MIX = re.compile(r"[(\[]([^)\]]*)[)\]]|\s-\s(.+)$")  # what follows the title
@@ -1632,7 +1633,10 @@ class Party:
         """Whether this version of a song is fine for the Auto-DJ."""
         studio = self.rules.get("version_studio") is not None
         remix = self.rules.get("version_radio") is not None and foreign_mix(track)
-        return not FAKE.search(track["name"]) and not (studio and LIVE.search(track["name"])) and not remix
+        return not FAKE.search(track["name"]) and not (studio and LIVE.search(track["name"])) and not self._from_mix(track) and not remix
+
+    def _from_mix(self, track: dict) -> bool:
+        return self.rules.get("version_mixed") is not None and bool(MIXED.search(track["name"]))
 
     def arrange(self, tracks: list[dict]) -> list[dict]:
         """Search results with the unwanted versions at the end."""
@@ -1641,19 +1645,28 @@ class Party:
 
         def unwanted(t: dict) -> tuple:
             name = t["name"]
-            return bool(FAKE.search(name)), studio and bool(LIVE.search(name)), radio and (bool(LONG.search(name)) or foreign_mix(t))
+            return bool(FAKE.search(name)), self._from_mix(t), studio and bool(LIVE.search(name)), radio and (bool(LONG.search(name)) or foreign_mix(t))
 
         return sorted(tracks, key=unwanted)
 
     async def best_version(self, track: dict, patient: bool = False) -> dict:
-        """The radio edit of the song if there is one and the rules ask for it."""
+        """The radio edit of the song if there is one and the rules ask for it, and no excerpt from a DJ mix."""
+        if self._from_mix(track):
+            def whole(tracks) -> list[dict]:
+                return [t for t in self.arrange(tracks) if song_key(t) == song_key(track) and self._usable(t)]
+
+            found = whole(self.music.known.values())
+            if not found:
+                with contextlib.suppress(*EXPIRED):  # better than nothing
+                    found = whole(await self.music.search(f"{track['artists']} {re.split(r' - |[(]|[[]', track['name'])[0].strip()}", patient))
+            track = found[0] if found else track
         name = track["name"]
         if self.rules.get("version_radio") is None or radio_edit(track) or LIVE.search(name):
             return track
 
         def edits(tracks) -> list[dict]:
             same = [t for t in tracks if song_key(t) == song_key(track) and radio_edit(t)]
-            same = [t for t in same if not LIVE.search(t["name"]) and not FAKE.search(t["name"])]
+            same = [t for t in same if not LIVE.search(t["name"]) and not FAKE.search(t["name"]) and not self._from_mix(t)]
             return [t for t in same if t["duration_ms"] <= track["duration_ms"] + 5000]
 
         found = edits(self.music.known.values())

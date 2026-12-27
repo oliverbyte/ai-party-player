@@ -799,6 +799,20 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.party.rules = rules(without=("version_radio",))
         self.assertEqual(await self.party.best_version(album), album)
 
+    async def test_no_excerpts_from_dj_mixes(self):
+        p = self.party
+        mixed = song(1, "house", artists="Daft Punk", name="Get Lucky (feat. Pharrell Williams) [Mixed]")
+        whole = song(2, "house", artists="Daft Punk", name="Get Lucky (feat. Pharrell Williams)")
+        stones = song(3, "rock", artists="The Rolling Stones", name="Mixed Emotions (Remastered 2009)")
+        self.assertEqual([p._usable(t) for t in (mixed, whole, stones)], [False, True, True])
+        self.assertEqual(ids(p.arrange([mixed, stones, whole])), [3, 2, 1])
+        with mock.patch.object(FakeMusic, "search", mock.AsyncMock(return_value=[mixed, whole])):
+            self.assertEqual((await p.best_version(mixed))["uri"], "apple:2")
+        with mock.patch.object(FakeMusic, "search", mock.AsyncMock(return_value=[mixed])):
+            self.assertEqual(await p.best_version(mixed), mixed)  # there is no other
+        p.rules = rules(without=("version_mixed",))
+        self.assertTrue(p._usable(mixed))
+
     async def test_limits(self):
         for i in range(3):
             await self.party.wish(song(i, "rock"), "lea")

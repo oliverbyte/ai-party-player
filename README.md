@@ -174,7 +174,7 @@ Drum & Bass about half of the suggestions are modern remakes of hits the guests 
 While guests arrive and the dance floor warms up, the Auto-DJ plays no disco and only songs from 1990 on. Older hits are kept for the peak of the party.
 Guests may still wish for them, wishes for genres such as disco then wait for that phase.
 
-The Auto-DJ prefers the original artist to covers and avoids live versions, and radio edits replace longer versions where they exist, also for
+The Auto-DJ prefers the original artist to covers and avoids live versions and excerpts from DJ mixes ("Mixed"), and radio edits replace longer versions where they exist, also for
 wishes. All of these are rules as well. The language model tells what is a cover. Guests always get the
 recording they chose.
 
