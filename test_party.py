@@ -1161,7 +1161,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
     async def test_similar_genres_never_follow_each_other(self):
         r = rules()
         r.phase = "party"
-        for before, genre in (("rock", "indie"), ("rock", "metal"), ("indie", "metal"), ("house", "techno"), ("house", "edm"), ("edm", "dnb"), ("schlager", "ballermann")):
+        for before, genre in (("rock", "indie"), ("rock", "metal"), ("indie", "metal"), ("house", "techno"), ("techno", "trance"), ("house", "edm"), ("edm", "dnb"), ("schlager", "ballermann")):
             self.assertFalse(r.suits_crowd(before, genre), (before, genre))
             self.assertNotIn(genre, r.auto_genres(before)[0])
         loud = [g for g in rules_module.GENRE_NAMES if g != "other" and g not in rules_module.CALM]

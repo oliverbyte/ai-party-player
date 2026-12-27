@@ -38,7 +38,7 @@ OTHER_TAKE = re.compile(r"remix|\bmix\b(?<!radio mix)|live|karaoke|acoustic|akus
 SLOW = 130  # no sad or calm song feels faster, databases then count double time
 LYRICS = "https://lrclib.net/api/search"
 LYRICS_GAP = 0.4  # seconds between two requests, as its rules ask for
-CACHE = 6  # raise it when genres change, songs are then sorted anew
+CACHE = 7  # raise it when genres change, songs are then sorted anew
 SPLIT = {"house", "techno", "eurodance"}  # what version 5 divided further, older entries of other genres stay valid
 DEEZER_GENRES = {
     "electro": "house", "dance": "house", "techno/house": "house", "rock": "rock",
@@ -51,7 +51,7 @@ DEEZER_GENRES = {
 
 APPLE_GENRES = {  # parts of Apple's genre names, the first match counts
     "schlager": "schlager", "volksmusik": "folk", "metal": "metal", "techno": "techno",
-    "jungle": "dnb", "drum": "dnb", "dubstep": "edm", "trance": "techno", "house": "house", "dancehall": "reggae", "dance": "house",
+    "jungle": "dnb", "drum": "dnb", "dubstep": "edm", "trance": "trance", "house": "house", "dancehall": "reggae", "dance": "house",
     "elect": "house", "elekt": "house", "hip-hop": "hiphop", "rap": "hiphop", "disco": "disco",
     "funk": "soul", "r&b": "rnb", "soul": "soul", "latin": "latin", "reggaeton": "latin",
     "reggae": "reggae", "jazz": "dinner", "lounge": "easy", "easy": "easy", "punk": "punk",
@@ -93,7 +93,7 @@ class Brain:
         self.originals: dict[str, str] = {}  # for covers only: who recorded the song first
         with contextlib.suppress(OSError, ValueError, AttributeError):
             for uri, song in json.loads(GENRES_FILE.read_text()).items():
-                if isinstance(song, dict) and song.get("genre") in GENRES and not self._split(song) and (song.get("v") == CACHE or song.get("v") == 5 or song.get("v") == 4 and song["genre"] not in SPLIT):
+                if isinstance(song, dict) and song.get("genre") in GENRES and not self._split(song) and (song.get("v") == CACHE or song.get("v") in (5, 6) and song["genre"] != "techno" or song.get("v") == 4 and song["genre"] not in SPLIT):
                     self.genres[uri] = song["genre"]
                     if isinstance(song.get("bpm"), int | float) and song["bpm"] > 0:
                         self.bpm[uri] = song["bpm"]
@@ -119,7 +119,7 @@ class Brain:
     def _split(song: dict) -> bool:
         """Whether the entry is from before Neue Deutsche Welle was a genre and may belong there."""
         year = song.get("year")
-        return song.get("v") != CACHE and song["genre"] == "pop" and song.get("language") == "de" and type(year) is int and 1978 <= year <= 1989
+        return song.get("v") not in (6, CACHE) and song["genre"] == "pop" and song.get("language") == "de" and type(year) is int and 1978 <= year <= 1989
 
     def resort(self, genre: str, first: int, last: int):
         """Forget the genre of songs that may belong to a new, more special one."""

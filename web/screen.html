@@ -75,7 +75,7 @@ import { prepare, start } from '/web/player.js';
 const alertText = text => { $('alert').textContent = text; $('alert').hidden = !text; };
 
 /* How hard a genre is, on top of its tempo: such a song counts as this many BPM faster. Calm genres never glare. */
-const HARD = { techno: 35, metal: 35, dnb: 30, edm: 30, punk: 30, eurodance: 25, ballermann: 20, rock: 20, house: 15, hiphop: 15, disco: 15 };
+const HARD = { techno: 35, trance: 25, metal: 35, dnb: 30, edm: 30, punk: 30, eurodance: 25, ballermann: 20, rock: 20, house: 15, hiphop: 15, disco: 15 };
 const CALM = ['dinner', 'easy', 'classic', 'ballad', 'ballroom'];
 
 /* The faster the song and the harder its genre, the livelier and more glaring the lights. */

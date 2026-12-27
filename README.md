@@ -168,7 +168,7 @@ The Auto-DJ leaves out sad songs, except in blocks of ballads and in phases such
 still wish for them.
 
 "Mix music from all times" counts from which decades the last songs came and looks for those that came too short.
-By default 40 % are from the youth of the guests, the rest are newer and older hits. In house, EDM, techno, Eurodance and
+By default 40 % are from the youth of the guests, the rest are newer and older hits. In house, EDM, techno, trance, Eurodance and
 Drum & Bass about half of the suggestions are modern remakes of hits the guests know from their youth.
 
 While guests arrive and the dance floor warms up, the Auto-DJ plays no disco and only songs from 1990 on. Older hits are kept for the peak of the party.
@@ -187,7 +187,7 @@ Each of these can be set or left on "Automatic", then the Auto-DJ decides.
 
 - **Phase:** guests arriving, dinner, good vibes, dance of honour, couples dancing, full party, last songs and
   more. It limits the genres. Wishes that do not fit wait for a suitable phase.
-- **Phase and genre:** 15 phases from arrival to the last goodbye and 31 genres. The Auto-DJ plays special ones such as
+- **Phase and genre:** 15 phases from arrival to the last goodbye and 32 genres. The Auto-DJ plays special ones such as
   children's songs, waltz, country or classical music only if the phase asks for them or guests like them.
 - **Own genres:** the area "Genres" adds, changes, switches off and deletes genres. The name is enough, the model
   fills in the description, the most similar built-in genre, the decades and example songs, all of which can be

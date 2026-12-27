@@ -19,7 +19,7 @@ RULES_FILE = ROOT / "rules.json"
 
 GENRE_NAMES = {
     "pop": "Pop", "disco": "Disco", "soul": "Soul & Funk", "rnb": "R&B", "hiphop": "Hip-Hop",
-    "house": "Dance & House", "eurodance": "Eurodance", "techno": "Techno & Trance",
+    "house": "Dance & House", "eurodance": "Eurodance", "techno": "Techno", "trance": "Trance",
     "edm": "EDM", "dnb": "Drum & Bass",
     "latin": "Latin & Reggaeton", "reggae": "Reggae & Dancehall", "rock": "Rock",
     "indie": "Indie & Alternative", "punk": "Punk & Ska", "metal": "Metal",
@@ -37,7 +37,8 @@ GENRES = {
     "hiphop": "Hip-Hop, Rap",
     "house": "House, deep house, melodic house and other dance pop from the radio, for example Robin Schulz, Felix Jaehn or Stardust",
     "eurodance": "Eurodance and dance pop of the nineties, happy hardcore, for example Scooter or Snap!",
-    "techno": "Techno, Trance, Hardstyle",
+    "techno": "Techno, hard techno, hardstyle, rave: driving and hard, mostly without melody or vocals",
+    "trance": "Trance, vocal trance, dream house: melodic and euphoric with long build-ups, for example by ATB, Paul van Dyk, Tiësto or Robert Miles",
     "edm": "EDM since about 2008: big room, electro house, progressive house, dubstep, festival anthems with a big drop, for example Avicii, Martin Garrix, David Guetta or Swedish House Mafia",
     "dnb": "Only songs with fast broken Drum & Bass beats at 160 to 180 BPM, also Jungle and Liquid, for example Nobody to Love by Sigma, Hot Right Now by DJ Fresh, Watercolour by Pendulum or Feel the Love by Rudimental. Slower songs of these artists are pop or edm",
     "latin": "Latin, Reggaeton, Salsa, Bachata, Merengue",
@@ -176,6 +177,7 @@ set_country("DE")
 RELATED = [
     {"rock", "metal"}, {"rock", "indie"}, {"rock", "punk"}, {"metal", "indie"}, {"punk", "metal"}, {"punk", "indie"},
     {"house", "techno"}, {"house", "eurodance"}, {"eurodance", "techno"},
+    {"trance", "techno"}, {"trance", "house"}, {"trance", "eurodance"}, {"trance", "edm"}, {"trance", "dnb"},
     {"edm", "house"}, {"edm", "techno"}, {"edm", "eurodance"}, {"edm", "dnb"}, {"dnb", "techno"}, {"dnb", "house"}, {"dnb", "eurodance"},
     {"disco", "soul"}, {"soul", "rnb"}, {"disco", "rnb"}, {"rnb", "hiphop"}, {"latin", "reggae"},
     {"schlager", "ballermann"}, {"schlager", "folk"}, {"ballermann", "folk"},
@@ -184,30 +186,30 @@ RELATED = [
 ]  # fmt: skip
 CALM = {"dinner", "easy", "classic", "ballad", "ballroom"}
 HARSH = [
-    {loud, g} for loud in ("metal", "techno", "punk", "hiphop", "ballermann", "eurodance", "edm", "dnb") for g in CALM
+    {loud, g} for loud in ("metal", "techno", "trance", "punk", "hiphop", "ballermann", "eurodance", "edm", "dnb") for g in CALM
 ] + [
     {"metal", g} for g in ("schlager", "swing", "rnb", "soul", "latin", "reggae", "disco", "pop", "kids", "folk")
 ] + [
-    {hard, g} for hard in ("techno", "dnb") for g in ("swing", "rnb", "soul", "schlager", "country", "kids", "folk")
+    {hard, g} for hard in ("techno", "trance", "dnb") for g in ("swing", "rnb", "soul", "schlager", "country", "kids", "folk")
 ] + [{"dinner", g} for g in ("schlager", "house", "rock")] + [
     {"classic", g} for g in ("schlager", "house", "rock", "disco", "latin")
 ] + [
     {"hiphop", g} for g in ("schlager", "folk", "ballermann", "kids")
 ] + [
-    {"discofox", g} for g in ("metal", "techno", "dnb", "hiphop", "punk")
+    {"discofox", g} for g in ("metal", "techno", "trance", "dnb", "hiphop", "punk")
 ] + [{"ballermann", "rnb"}, {"ballermann", "soul"}, {"edm", "swing"}, {"edm", "folk"}, {"edm", "country"}]  # fmt: skip
 
 # Genres in one group draw the same people to the dance floor.
 CROWDS = [
     {"schlager", "ballermann", "folk"}, {"schlager", "disco", "swing"}, {"schlager", "ballermann", "disco"}, {"schlager", "ballermann", "eurodance"},
     {"pop", "disco", "soul", "rnb", "latin", "film"}, {"pop", "house", "eurodance", "latin", "disco"},
-    {"pop", "hiphop", "rnb", "latin", "reggae", "house"}, {"house", "eurodance", "techno", "edm", "dnb"},
+    {"pop", "hiphop", "rnb", "latin", "reggae", "house"}, {"house", "eurodance", "techno", "trance", "edm", "dnb"},
     {"rock", "indie", "punk", "metal"}, {"pop", "rock", "indie"}, {"rock", "country", "swing"},
     {"soul", "swing", "disco"}, {"world", "latin", "reggae"}, {"world", "pop"}, {"world", "folk"},
     # Similar genres do not follow each other, so pop has to lead to these and away from them.
     {"discofox", "pop", "latin"}, {"discofox", "schlager", "folk", "swing"}, {"discofox", "ndw", "eurodance"}, {"discofox", "rock"},
     {"ndw", "pop", "disco"}, {"ndw", "schlager", "ballermann"}, {"ndw", "rock"}, {"ndw", "eurodance"},
-    {"pop", "metal"}, {"pop", "punk"}, {"pop", "techno"}, {"pop", "edm", "hiphop", "latin"}, {"pop", "dnb", "hiphop"},
+    {"pop", "metal"}, {"pop", "punk"}, {"pop", "techno"}, {"pop", "trance"}, {"pop", "edm", "hiphop", "latin"}, {"pop", "dnb", "hiphop"},
     {"country", "folk"}, {"country", "pop"}, {"kids", "film", "pop"}, {"kids", "disco"},
 ]  # fmt: skip
 HOMELY = {"schlager", "ballermann", "folk"}  # follow pop only if it is sung in the local language
@@ -237,7 +239,7 @@ PHASES = {
     "slow": ("Slow dancing", "Slow dancing. Romantic ballads everyone knows.", ["ballad", "soul", "rnb"]),
     "moment": ("Big moment", "A shared highlight such as midnight, the turn of the year or congratulations. Anthems to hug and sing along to that suit the occasion.", ["pop", "disco", "rock", "ballroom"]),
     "breather": ("Breather", "A short break for the dancers. Calmer, well-known songs with a good mood.", ["easy", "soul", "rnb", "pop", "reggae", "indie"]),
-    "night": ("Late at night", "Late at night with those who are still up. Wild, quirky, loud, anything that makes them freak out.", ["ballermann", "techno", "edm", "dnb", "eurodance", "metal", "punk", "rock", "schlager", "ndw", "hiphop"]),
+    "night": ("Late at night", "Late at night with those who are still up. Wild, quirky, loud, anything that makes them freak out.", ["ballermann", "techno", "trance", "edm", "dnb", "eurodance", "metal", "punk", "rock", "schlager", "ndw", "hiphop"]),
     "last": ("Last songs", "The last songs of the night. Emotional sing-along classics and well-known closing songs.", ["rock", "schlager", "pop", "disco", "ballad"]),
     "outro": ("Winding down", "The dancing is over, guests say goodbye and tidy up. Calm, warm, relaxed songs.", ["easy", "ballad", "soul", "indie", "dinner"]),
 }  # fmt: skip
@@ -249,10 +251,10 @@ QUIET_PHASES = {
 DATED = {"ballroom": 1960, "swing": 1965, "folk": 1970}
 # When well-known songs of a genre came out, if not in every decade: from and to.
 GENRE_ERAS = {
-    "discofox": (1970, 2020), "ndw": (1980, 1980), "edm": (2000, 2020), "dnb": (1990, 2020), "eurodance": (1990, 2000), "techno": (1990, 2020), "house": (1990, 2020),
+    "discofox": (1970, 2020), "ndw": (1980, 1980), "edm": (2000, 2020), "dnb": (1990, 2020), "eurodance": (1990, 2000), "techno": (1990, 2020), "trance": (1990, 2020), "house": (1990, 2020),
     "hiphop": (1990, 2020), "rnb": (1990, 2020), "metal": (1970, 2020), "punk": (1970, 2020), "indie": (1980, 2020),
 }  # fmt: skip
-REMAKES = {"house", "edm", "techno", "eurodance", "dnb"}  # where old hits come back as new dance tracks
+REMAKES = {"house", "edm", "techno", "trance", "eurodance", "dnb"}  # where old hits come back as new dance tracks
 SOFT_PHASES = {"arrival", "dinner", "vibes"}  # nobody dances yet
 EARLY_PHASES = {"arrival", "vibes", "warmup"}  # too early for old hits
 SAD_PHASES = {"honour", "slow", "outro"}  # touching songs are welcome here
@@ -301,7 +303,7 @@ KINDS = {
     "era_mix": ("limit", "Mix music from all times", "Even those born in the 80s do not only want music from their own youth. The Auto-DJ keeps count of the decades the last songs came from and then looks for those that came too short. Apart from the guests’ own time, the rest is spread over newer and older hits. While guests arrive and warm up there is more new music. If you set a decade, that counts.", {"own": number("Percent from the youth of the guests", 40, 0, 100)}, False),
     "guest_taste": ("limit", "Suits the age of the guests", "The Auto-DJ plays songs that at least a third of the guests know from childhood, youth or later, and timeless hits that are still heard a lot today. Songs from the youth of the guests come first, unless “Mix music from all times” is on. When new guests join, this adapts at once. It only chooses waltz, swing and folk music if there are enough older guests or if somebody likes the genre. The language model also checks every song: does it suit these ages in the phase you set? Wishes of guests are always allowed, and a decade chosen at the DJ desk comes first.", {}, False),
     "warmup_modern": ("limit", "Newer songs at the beginning", "In the phases “Guests arriving”, “Good Vibes” and “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
-    "soft_start": ("limit", "No hard music before the dancing starts", "In the phases “Guests arriving”, “Dinner” and “Good Vibes” these genres do not play, nor does the Auto-DJ choose songs Apple Music lists as rock, metal or punk, in “Good Vibes” no Schlager either. Wishes for these genres wait for a later phase. Only a genre you choose yourself as the DJ is exempt.", {"genres": {"type": "genres", "label": "Genres", "default": ["rock", "metal", "punk", "indie", "hiphop", "techno", "edm", "dnb", "eurodance", "ballermann"]}}, False),
+    "soft_start": ("limit", "No hard music before the dancing starts", "In the phases “Guests arriving”, “Dinner” and “Good Vibes” these genres do not play, nor does the Auto-DJ choose songs Apple Music lists as rock, metal or punk, in “Good Vibes” no Schlager either. Wishes for these genres wait for a later phase. Only a genre you choose yourself as the DJ is exempt.", {"genres": {"type": "genres", "label": "Genres", "default": ["rock", "metal", "punk", "indie", "hiphop", "techno", "trance", "edm", "dnb", "eurodance", "ballermann"]}}, False),
     "couples_own": ("limit", "No oldies for couples", "In the phase “Couples dancing” the Auto-DJ only plays songs from a time when at least half of the guests had already reached this age. It adapts when new guests join. As long as no year of birth is known, songs from 1990 on count. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"age": number("Age of the guests when the song came out", 10, 0, 40)}, False),
     "save_hits": ("limit", "Save the biggest hits for the dance floor", "In the phase “Good Vibes” the Auto-DJ leaves out the songs found in most public party playlists, so that they are still fresh when everybody is dancing. It also leaves out songs that are more at home in party playlists than in summer playlists, such as R&B and dancehall for peak time. Wishes of guests are always allowed.", {"n": number("About this many of the biggest party hits", 150, 1, 1000)}, False),
     "no_sad": ("limit", "No sad songs", "The Auto-DJ avoids sad and melancholic songs, even if they are big hits. Blocks of ballads and the phases dance of honour, slow dancing and winding down are exempt. The language model judges the mood by the lyrics. Wishes of guests are always allowed.", {}, False),
@@ -325,7 +327,7 @@ KINDS = {
     "order_tempo": ("order", "Tempo rises", "From the slowest to the fastest song. A new wish that is slower than the running song waits for the next block of the genre. The tempo comes from Deezer, otherwise the app measures it from the preview.", {}, False),
     "order_votes": ("order", "Most votes first", "The most popular song plays first in the block.", {}, False),
     "order_oldest": ("order", "First wished, first played", "Suggestions of the Auto-DJ come after that.", {}, False),
-    "version_remake": ("version", "Old hits in a new dance version", "In Dance & House, EDM, techno, Eurodance and Drum & Bass the Auto-DJ looks for lively remakes of hits the guests know from their youth for about half of the songs, for example “I’m Good (Blue)” by David Guetta. “Original instead of cover” does not apply to them. As the ages of the guests change, so do the hits it starts from.", {}, False),
+    "version_remake": ("version", "Old hits in a new dance version", "In Dance & House, EDM, techno, trance, Eurodance and Drum & Bass the Auto-DJ looks for lively remakes of hits the guests know from their youth for about half of the songs, for example “I’m Good (Blue)” by David Guetta. “Original instead of cover” does not apply to them. As the ages of the guests change, so do the hits it starts from.", {}, False),
     "version_original": ("version", "Original instead of cover", "The Auto-DJ always plays a title by the original artist, except with “Old hits in a new dance version”. The language model knows whether a song is a cover. Guests get exactly the recording they wish for.", {}, False),
     "version_studio": ("version", "Avoid live versions", "The Auto-DJ takes no live, acoustic or unplugged recordings. In the search they are at the very bottom, but guests can choose them on purpose.", {}, False),
     "version_radio": ("version", "Prefer the radio edit", "If there is a radio edit or a single version, it plays instead of the album version, also for wishes. Radio mixes and remixes by others do not count as a radio edit, and the Auto-DJ avoids them. Long versions and extended mixes are at the bottom of the search.", {}, False),
