@@ -385,7 +385,7 @@ class HitsTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(x.count({"name": "Africa (Remastered)", "artists": "Toto"}, "party"), (70, 70))
             self.assertEqual(x.count({"name": "Wannabe", "artists": "The Spice Girls & Guest"}, "party")[0], 35)
             self.assertEqual(x.count({"name": "Africa", "artists": "Weezer"}, "party")[0], 0)
-        self.assertEqual([h.moment(p) for p in ("", "party", "honour", "arrival", "kids")], ["party", "party", "honour", "quiet", "kids"])
+        self.assertEqual([h.moment(p) for p in ("", "party", "honour", "dinner", "kids")], ["party", "party", "honour", "quiet", "kids"])
         with mock.patch.object(brain_module, "GENRES_FILE", Path("/nonexistent")):
             b = Brain(None, rules())
         radio, party = song(1, "pop", name="Flowers", artists="Miley"), song(2, "pop", name="Africa", artists="Toto")
@@ -612,18 +612,18 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.party.current["uri"], "apple:2")
 
     async def test_phase_guides_genres_and_wishes(self):
-        await self.party.configure({"phase": "arrival", "occasion": "Hochzeit", "details": "wird 40"})
+        await self.party.configure({"phase": "dinner", "occasion": "Hochzeit", "details": "wird 40"})
         self.assertEqual(self.party.brain.occasion, "Wedding, wird 40")  # stored in English, whoever chose it
-        self.assertEqual(set(self.party.rules.auto_genres(None)[0]), {"dinner", "easy", "pop", "soul", "rnb", "latin", "house", "indie"})
+        self.assertEqual(set(self.party.rules.auto_genres(None)[0]), {"dinner", "easy", "soul", "classic"})
         await self.party.wish(song(1, "rock"), "lea")
-        self.assertEqual(self.party.state()["waiting"][0]["why"], ["Rock wartet auf eine passende Phase, gerade ist „Ankunft der Gäste“"])
+        self.assertEqual(self.party.state()["waiting"][0]["why"], ["Rock wartet auf eine passende Phase, gerade ist „Essen“"])
         await self.party.configure({"phase": "party"})
         self.assertEqual(ids(self.party.state()["upcoming"]), [1])
         with self.assertRaises(UserError):
             await self.party.configure({"phase": "nonsense"})
         self.assertEqual(Party(FakeMusic(), FakeBrain(), rules()).rules.phase, "party")
         file = party_module.SETTINGS_FILE  # a phase of an earlier version must not cost the other settings
-        file.write_text(json.dumps(json.loads(file.read_text()) | {"phase": "dinner"}))
+        file.write_text(json.dumps(json.loads(file.read_text()) | {"phase": "coffee"}))
         self.assertEqual({k: Party(FakeMusic(), FakeBrain(), rules()).settings[k] for k in ("phase", "occasion")}, {"phase": "", "occasion": "Wedding"})
         self.assertTrue(all(any(g in genres for _, _, genres in rules_module.PHASES.values()) for g in ("classic", "dinner", "easy", "film")))
 
@@ -771,7 +771,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(p._suits(unknown))
             self.assertTrue(p._suits(unknown | {"votes": ["lea"]}))  # guests may wish for anything
             self.assertTrue(p._suits(unknown, "country"))
-            for phase, fine in (("party", False), ("outro", True)):
+            for phase, fine in (("party", False), ("dinner", True)):
                 p.rules.phase = phase
                 self.assertEqual(p._suits(unknown), fine)
 
@@ -1102,7 +1102,7 @@ class PartyTest(unittest.IsolatedAsyncioTestCase):
         for g in loud:  # no dead ends, and every genre can be reached
             self.assertTrue([x for x in loud if x != g and r.suits_crowd(g, x)], g)
             self.assertTrue([x for x in loud if x != g and r.suits_crowd(x, g, native=True)], g)
-        r.phase = "arrival"
+        r.phase = "dinner"
         self.assertTrue(r.suits_crowd("dinner", "easy"))
 
     async def test_german_song_of_any_genre_for_a_general_wish(self):

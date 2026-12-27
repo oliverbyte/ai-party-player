@@ -225,7 +225,8 @@ COUPLES_ABROAD = (
 # The host sets the phase live. key: name, what it means for the model, its genres (none = all)
 PHASES = {
     "": ("Automatic", "", []),
-    "arrival": ("Guests arriving", "Guests arrive, chat or eat. Modern, relaxed feel-good songs in the background, no oldies and no disco.", ["easy", "dinner", "pop", "soul", "rnb", "latin", "house", "indie"]),
+    "arrival": ("Guests arriving", "Guests arrive and chat. Modern, relaxed feel-good songs in the background, no oldies and no disco.", ["easy", "pop", "soul", "rnb", "latin", "house", "indie"]),
+    "dinner": ("Dinner", "Dinner. Restrained music that allows conversation, nobody dances.", ["dinner", "easy", "soul", "classic"]),
     "kids": ("Kids’ Disco", "The children dance. Well-known children's songs, songs with movements and clean, happy pop.", ["kids", "film", "pop", "disco"]),
     "honour": ("Dance of honour", "The dance of honour or first dance. Romantic, well-known songs for a slow dance or waltz.", ["ballad", "ballroom", "easy", "pop", "soul"]),
     "warmup": ("Warm-up", "The dance floor opens. Modern feel-good songs that everyone knows, moderate tempo. No oldies and no disco yet, they are kept for the peak of the party.", ["pop", "discofox", "soul", "latin", "house", "rnb", "reggae"]),
@@ -237,11 +238,11 @@ PHASES = {
     "breather": ("Breather", "A short break for the dancers. Calmer, well-known songs with a good mood.", ["easy", "soul", "rnb", "pop", "reggae", "indie"]),
     "night": ("Late at night", "Late at night with those who are still up. Wild, quirky, loud, anything that makes them freak out.", ["ballermann", "techno", "edm", "dnb", "eurodance", "metal", "punk", "rock", "schlager", "ndw", "hiphop"]),
     "last": ("Last songs", "The last songs of the night. Emotional sing-along classics and well-known closing songs.", ["rock", "schlager", "pop", "disco", "ballad"]),
-    "outro": ("Winding down", "The dancing is over, guests say goodbye and tidy up. Calm, warm, relaxed songs.", ["easy", "ballad", "soul", "indie", "dinner", "classic"]),
+    "outro": ("Winding down", "The dancing is over, guests say goodbye and tidy up. Calm, warm, relaxed songs.", ["easy", "ballad", "soul", "indie", "dinner"]),
 }  # fmt: skip
 NOT_DANCED = {"dinner", "easy", "classic", "other"}  # not offered when guests say what they dance to
 QUIET_PHASES = {
-    "arrival", "honour", "slow", "breather", "outro",
+    "arrival", "dinner", "honour", "slow", "breather", "outro",
 }  # fmt: skip
 # Genres of an older generation, and up to which year of birth people usually ask for them.
 DATED = {"ballroom": 1960, "swing": 1965, "folk": 1970}
@@ -291,7 +292,7 @@ KINDS = {
     "no_repeat": ("limit", "No title twice", "A wish is refused if the title has already played within this time, also in another version or by other artists. The Auto-DJ never repeats a title on the same evening.", {"hours": number("Hours", 12, 1, 12)}, False),
     "late": ("limit", "Harder later in the evening", "These genres only play in this time window, wishes for them wait until then. Within it the Auto-DJ mixes in such a block now and then, alternates between the genres and deliberately picks quirkier and harder songs.", {"from": {"type": "time", "label": "from", "default": "00:00"}, "to": {"type": "time", "label": "until", "default": "06:00"}, "genres": {"type": "genres", "label": "Genres", "default": ["techno", "metal", "ballermann"]}, "every": number("Every how many blocks", 3, 1, 10)}, False),
     "same_crowd": ("limit", "Suits those who are dancing now", "The next genre has to please the people on the dance floor: Schlager follows German pop, disco or swing, but never rock or metal. If a wish does not fit, the Auto-DJ first plays a genre that leads over to it. Calm genres such as ballads are exempt, and so are genres you choose yourself as the DJ.", {}, False),
-    "phase_waits": ("limit", "Wishes wait for a suitable phase", "No techno while guests arrive: if the genre of a wish does not suit the phase set at the DJ desk, it waits. With “Automatic” nothing waits.", {}, False),
+    "phase_waits": ("limit", "Wishes wait for a suitable phase", "No techno during dinner: if the genre of a wish does not suit the phase set at the DJ desk, it waits. With “Automatic” nothing waits.", {}, False),
     "guest_max": ("limit", "Open wishes per guest", "More wishes are only possible once one has been played.", {"n": number("Wishes", 3, 1, 50)}, False),
     "guest_wait": ("limit", "Waiting time between two wishes", "Applies to each guest separately. Voting is always possible.", {"minutes": number("Minutes", 5, 1, 120)}, False),
     "vote_out": ("limit", "Songs voted down are dropped", "If a suggestion of the Auto-DJ has this many more votes against it than for it, it is replaced and not suggested again today. Votes against wishes of guests only move them back. Songs you place yourself as the DJ stay.", {"n": number("Votes against", 2, 1, 50)}, False),
@@ -300,14 +301,14 @@ KINDS = {
     "warmup_modern": ("limit", "Newer songs at the beginning", "In the phases “Guests arriving” and “Warm-up” the Auto-DJ only plays songs from this year on. Disco and hits from the 70s and 80s come later, when everybody is dancing. Wishes of guests are always allowed, and a decade or a genre from another phase chosen at the DJ desk comes first.", {"since": number("Songs from this year on", 1990, 1950, 2020)}, False),
     "no_sad": ("limit", "No sad songs", "The Auto-DJ avoids sad and melancholic songs, even if they are big hits. Blocks of ballads and the phases dance of honour, slow dancing and winding down are exempt. The language model judges the mood by the lyrics. Wishes of guests are always allowed.", {}, False),
     "block_words": ("limit", "Blocked artists and words", "Songs by these artists or with these words in the title are blocked for guests and Auto-DJ.", {"words": {"type": "words", "label": "Separated by commas", "default": []}}, True),
-    "party_only": ("limit", "Only real party songs at the party", "In the party phases, also with “Automatic”, the Auto-DJ only suggests songs that are in public party playlists at Deezer. This does not apply to arrival, dance of honour and other calm phases, nor to the kids’ disco, wishes of guests and special genres such as country or waltz, which hardly appear in party playlists.", {"n": number("In at least this many playlists", 1, 1, 50)}, False),
+    "party_only": ("limit", "Only real party songs at the party", "In the party phases, also with “Automatic”, the Auto-DJ only suggests songs that are in public party playlists at Deezer. This does not apply to arrival, dinner, dance of honour and other calm phases, nor to the kids’ disco, wishes of guests and special genres such as country or waltz, which hardly appear in party playlists.", {"n": number("In at least this many playlists", 1, 1, 50)}, False),
     "no_far_right": ("limit", "No far-right artists", "Songs by these artists are blocked for guests and Auto-DJ, also as a guest on another song. You can change and extend the list.", {"artists": {"type": "words", "label": "Separated by commas", "default": FAR_RIGHT}}, False),
     "block_genres": ("limit", "Blocked genres", "These genres do not play at all.", {"genres": {"type": "genres", "label": "Genres", "default": []}}, True),
     "explicit": ("limit", "Block explicit titles", "Without a time for the whole evening, otherwise only until that time. From 6 in the morning the block applies again.", {"from": {"type": "time?", "label": "allowed from", "default": ""}}, False),
-    "genre_related": ("genre", "No similar genres in a row", "Otherwise the same group stays on the dance floor for too long. So rock is never followed directly by metal, indie or punk, house not by techno or EDM, disco not by soul, Schlager not by Ballermann. Wishes for them wait until another genre has played in between. In calm phases such as the arrival of the guests the genre only changes where possible. A genre you choose yourself as the DJ is exempt.", {}, False),
+    "genre_related": ("genre", "No similar genres in a row", "Otherwise the same group stays on the dance floor for too long. So rock is never followed directly by metal, indie or punk, house not by techno or EDM, disco not by soul, Schlager not by Ballermann. Wishes for them wait until another genre has played in between. In calm phases such as dinner the genre only changes where possible. A genre you choose yourself as the DJ is exempt.", {}, False),
     "genre_smooth": ("genre", "No harsh break", "Avoids changes that empty the dance floor, for example from Schlager to hip-hop, from R&B to techno or from dinner music to Ballermann.", {}, False),
     "genre_votes": ("genre", "Most votes", "Counts the votes of the wishes that would fit into the next block. So no genre wins just because of many single wishes.", {}, False),
-    "genre_dance": ("genre", "Most guests dance to it", "Counts how many guests ticked the genre when they signed up. When the Auto-DJ chooses without wishes, it only takes genres somebody dances to and varies among them. In calm phases such as the arrival of the guests this does not count.", {}, False),
+    "genre_dance": ("genre", "Most guests dance to it", "Counts how many guests ticked the genre when they signed up. When the Auto-DJ chooses without wishes, it only takes genres somebody dances to and varies among them. In calm phases such as dinner this does not count.", {}, False),
     "genre_oldest": ("genre", "Waiting the longest", "The genre with the oldest open wish.", {}, False),
     "genre_mood": ("genre", "Suits occasion, time and guests", "Without suitable wishes the Auto-DJ chooses live with the language model, without a fixed schedule. It knows the occasion, the time, the age of the guests, the last songs, the votes of the evening and your own rules. Rules above this one narrow down its choice.", {}, False),
     "genre_rest": ("genre", "Not played for the longest time", "The genre whose last block was the longest ago.", {}, False),

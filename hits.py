@@ -40,7 +40,7 @@ MOMENTS = {  # what to count separately: the phases of the party and what to sea
         ["First Dance Wedding", "Wedding Ceremony", "Slow Dance", "Love Songs Wedding"],
     ),
     "quiet": (
-        ("arrival", "breather", "outro"),
+        ("arrival", "dinner", "breather", "outro"),
         ["Sektempfang", "Hochzeit Dinner", "Dinner Musik", "Hintergrundmusik", "Lounge Musik", "Gute Laune entspannt"],
         ["Cocktail Hour Wedding", "Dinner Party", "Dinner Music", "Background Music", "Feel Good Chill"],
     ),
