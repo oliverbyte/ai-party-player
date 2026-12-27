@@ -235,3 +235,8 @@ They summarise advice from working DJs for private parties, not scientific findi
 - With `HOST=127.0.0.1` in `.env` only this computer can open the pages.
 
 Tests: `uv run python -m unittest`
+
+## License
+
+[AGPL-3.0](https://github.com/oliverbyte/ai-party-player/blob/main/LICENSE). You may use, change and share the app. If you offer a changed version to others, also over a network,
+you have to publish its source code under the same license.
